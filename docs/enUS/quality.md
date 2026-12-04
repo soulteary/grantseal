@@ -22,9 +22,9 @@ and fails on any diff). Test command:
 
 ## Environment of record
 
-- Commit: `2f5a61629910199d2c0a90b1a784ef389140fe03`
-- Generated (UTC): `2026-10-22T06:18:03Z`
-- Go version: `go1.27.3`
+- Commit: `998b4364e6b9d2c90c631daf9dc13b3b79607669`
+- Generated (UTC): `2026-12-04T01:10:15Z`
+- Go version: `go1.27.4`
 - OS / arch: `linux/amd64`
 
 These values come from the `environment` block of `.github/go-test-report.json`, the single machine-readable source of truth, so they cannot drift from the recorded run.
