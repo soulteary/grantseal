@@ -71,19 +71,11 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 		DeviceFingerprint: *device,
 	}
 	if *revPath != "" {
-		revRing, rrerr := verifyRevocationKeyRing(ring, *revKeyringPath)
-		if rrerr != nil {
-			return rrerr
+		revocation, err := loadVerifyRevocation(ring, *revKeyringPath, *revPath)
+		if err != nil {
+			return err
 		}
-		revData, rerr := readFileBounded(*revPath, "revocation", license.MaxRevocationFileSize)
-		if rerr != nil {
-			return fmt.Errorf("verify: %w", rerr)
-		}
-		rp, rerr := license.LoadRevocationList(revRing, revData, timeNow())
-		if rerr != nil {
-			return fmt.Errorf("verify: load revocation: %w", rerr)
-		}
-		ctx.Revocation = rp
+		ctx.Revocation = revocation
 	}
 
 	res, verr := mgr.Validate(licData, ctx)
@@ -94,6 +86,22 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("%s", license.CodeOf(verr))
 	}
 	return nil
+}
+
+func loadVerifyRevocation(ring *license.KeyRing, keyringPath, path string) (license.RevocationProvider, error) {
+	revRing, err := verifyRevocationKeyRing(ring, keyringPath)
+	if err != nil {
+		return nil, err
+	}
+	data, err := readFileBounded(path, "revocation", license.MaxRevocationFileSize)
+	if err != nil {
+		return nil, fmt.Errorf("verify: %w", err)
+	}
+	provider, err := license.LoadRevocationList(revRing, data, timeNow())
+	if err != nil {
+		return nil, fmt.Errorf("verify: load revocation: %w", err)
+	}
+	return provider, nil
 }
 
 // bareKeyIDNeeded reports whether any -pubkey value is a bare path (no

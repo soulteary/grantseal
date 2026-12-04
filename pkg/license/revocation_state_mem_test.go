@@ -34,13 +34,7 @@ func TestMemRevocationStateStoreSaveRoundTrip(t *testing.T) {
 		t.Fatalf("save first: %v", err)
 	}
 
-	got, err := store.LoadRevocationState("list-mem")
-	if err != nil {
-		t.Fatalf("load first: %v", err)
-	}
-	if got == nil {
-		t.Fatal("load first: want a state, got nil")
-	}
+	got := requireMemRevocationState(t, store, "list-mem", "first")
 	if got.ListID != first.ListID || got.Sequence != first.Sequence || !got.IssuedAt.Equal(first.IssuedAt) || got.PayloadDigest != first.PayloadDigest {
 		t.Fatalf("round-trip mismatch: got %+v want %+v", *got, *first)
 	}
@@ -56,13 +50,7 @@ func TestMemRevocationStateStoreSaveRoundTrip(t *testing.T) {
 	if err := store.SaveRevocationState(second); err != nil {
 		t.Fatalf("save second: %v", err)
 	}
-	got2, err := store.LoadRevocationState("list-mem")
-	if err != nil {
-		t.Fatalf("load second: %v", err)
-	}
-	if got2 == nil {
-		t.Fatal("load second: want a state, got nil")
-	}
+	got2 := requireMemRevocationState(t, store, "list-mem", "second")
 	if got2.Sequence != second.Sequence || !got2.IssuedAt.Equal(second.IssuedAt) || got2.PayloadDigest != second.PayloadDigest {
 		t.Fatalf("overwrite mismatch: got %+v want %+v", *got2, *second)
 	}
@@ -71,4 +59,16 @@ func TestMemRevocationStateStoreSaveRoundTrip(t *testing.T) {
 	if st, lerr := store.LoadRevocationState("does-not-exist"); lerr != nil || st != nil {
 		t.Fatalf("unknown list_id should be (nil,nil), got st=%v err=%v", st, lerr)
 	}
+}
+
+func requireMemRevocationState(t *testing.T, store *license.MemRevocationStateStore, listID, phase string) *license.RevocationState {
+	t.Helper()
+	state, err := store.LoadRevocationState(listID)
+	if err != nil {
+		t.Fatalf("load %s: %v", phase, err)
+	}
+	if state == nil {
+		t.Fatalf("load %s: want a state, got nil", phase)
+	}
+	return state
 }

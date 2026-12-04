@@ -122,36 +122,8 @@ func TestCrossImplVectors(t *testing.T) {
 func assertVector(t *testing.T, v *vectorFile) {
 	t.Helper()
 
-	// Sanity: for a valid vector, the recorded signing_input must actually be
-	// domain || canonical, and the recorded signature must verify against the
-	// recorded public key. This pins the exact bytes a foreign implementation
-	// reproduces.
 	pub := vectorPubKey(t, v)
-	if v.SigningInputHex != "" && v.Canonical != "" {
-		wantInput := license.LicenseSigningInput([]byte(v.Canonical))
-		gotInput, err := hex.DecodeString(v.SigningInputHex)
-		if err != nil {
-			t.Fatalf("bad signing_input_hex: %v", err)
-		}
-		if string(gotInput) != string(wantInput) {
-			t.Fatalf("signing_input_hex is not domain||canonical")
-		}
-		sig, err := b64url.DecodeString(v.Signature)
-		if err != nil {
-			t.Fatalf("bad signature b64: %v", err)
-		}
-		sigVerifies := len(sig) == ed25519.SignatureSize && ed25519.Verify(pub, wantInput, sig)
-		// For a bad-signature vector the raw signature must NOT verify; for
-		// every other vector (including non-canonical / duplicate-key, whose
-		// bytes are re-signed) it must verify over the recorded input.
-		if v.Name == "invalid-signature" {
-			if sigVerifies {
-				t.Fatalf("invalid-signature vector unexpectedly verifies")
-			}
-		} else if !sigVerifies {
-			t.Fatalf("recorded signature does not verify over recorded signing_input")
-		}
-	}
+	assertVectorSigningInput(t, v, pub)
 
 	// Build a verifier + manager keyed on the vector's real SIGNING key
 	// (always vectorKeyID), then feed the envelope through the full client
@@ -206,4 +178,38 @@ func assertVector(t *testing.T, v *vectorFile) {
 	default:
 		t.Fatalf("unknown expected value %q", v.Expected)
 	}
+}
+
+func assertVectorSigningInput(t *testing.T, v *vectorFile, pub ed25519.PublicKey) {
+	t.Helper()
+	// Sanity: for a valid vector, the recorded signing_input must actually be
+	// domain || canonical, and the recorded signature must verify against the
+	// recorded public key. This pins the exact bytes a foreign implementation
+	// reproduces.
+	if v.SigningInputHex != "" && v.Canonical != "" {
+		wantInput := license.LicenseSigningInput([]byte(v.Canonical))
+		gotInput, err := hex.DecodeString(v.SigningInputHex)
+		if err != nil {
+			t.Fatalf("bad signing_input_hex: %v", err)
+		}
+		if string(gotInput) != string(wantInput) {
+			t.Fatalf("signing_input_hex is not domain||canonical")
+		}
+		sig, err := b64url.DecodeString(v.Signature)
+		if err != nil {
+			t.Fatalf("bad signature b64: %v", err)
+		}
+		sigVerifies := len(sig) == ed25519.SignatureSize && ed25519.Verify(pub, wantInput, sig)
+		// For a bad-signature vector the raw signature must NOT verify; for
+		// every other vector (including non-canonical / duplicate-key, whose
+		// bytes are re-signed) it must verify over the recorded input.
+		if v.Name == "invalid-signature" {
+			if sigVerifies {
+				t.Fatalf("invalid-signature vector unexpectedly verifies")
+			}
+		} else if !sigVerifies {
+			t.Fatalf("recorded signature does not verify over recorded signing_input")
+		}
+	}
+
 }

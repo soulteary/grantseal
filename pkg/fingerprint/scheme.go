@@ -115,16 +115,7 @@ var knownAlgorithms = map[string]struct{}{
 // classification (via the returned error) leaves the package.
 func Parse(value string) (Scheme, error) {
 	if rest, ok := strings.CutPrefix(value, "opaque:"); ok {
-		ns, val, ok := strings.Cut(rest, ":")
-		if !ok || ns == "" || val == "" {
-			return Scheme{}, ErrMalformedScheme
-		}
-		return Scheme{
-			Version:   OpaqueVersion,
-			Algorithm: OpaqueAlgorithm,
-			Namespace: ns,
-			Digest:    val,
-		}, nil
+		return parseOpaqueScheme(rest)
 	}
 
 	rest, ok := strings.CutPrefix(value, "fp:v")
@@ -162,6 +153,19 @@ func Parse(value string) (Scheme, error) {
 		Version:   version,
 		Algorithm: algorithm,
 		Digest:    digest,
+	}, nil
+}
+
+func parseOpaqueScheme(rest string) (Scheme, error) {
+	ns, val, ok := strings.Cut(rest, ":")
+	if !ok || ns == "" || val == "" {
+		return Scheme{}, ErrMalformedScheme
+	}
+	return Scheme{
+		Version:   OpaqueVersion,
+		Algorithm: OpaqueAlgorithm,
+		Namespace: ns,
+		Digest:    val,
 	}, nil
 }
 
