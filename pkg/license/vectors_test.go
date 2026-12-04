@@ -211,5 +211,4 @@ func assertVectorSigningInput(t *testing.T, v *vectorFile, pub ed25519.PublicKey
 			t.Fatalf("recorded signature does not verify over recorded signing_input")
 		}
 	}
-
 }
