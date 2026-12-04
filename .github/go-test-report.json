@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "environment": {
-    "commit": "998b4364e6b9d2c90c631daf9dc13b3b79607669",
-    "generated_at": "2026-12-04T01:10:15Z",
+    "commit": "f7b22fb550b07c80bc82bb0513572ea1557af1fa",
+    "generated_at": "2026-12-04T02:22:52Z",
     "go_version": "go1.27.4",
     "os": "linux",
     "arch": "amd64"
@@ -14,9 +14,9 @@
     "skipped": 1
   },
   "coverage": {
-    "covered_statements": 2034,
-    "total_statements": 2138,
-    "percentage": 95.14,
+    "covered_statements": 2042,
+    "total_statements": 2146,
+    "percentage": 95.15,
     "threshold": 93
   },
   "packages": [
@@ -25,7 +25,7 @@
       "status": "pass",
       "tests": 109,
       "failed": 0,
-      "coverage": 93.16
+      "coverage": 93.25
     },
     {
       "name": "internal/issuer",
@@ -39,7 +39,7 @@
       "status": "pass",
       "tests": 40,
       "failed": 0,
-      "coverage": 96.72
+      "coverage": 96.74
     },
     {
       "name": "pkg/license",

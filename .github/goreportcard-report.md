@@ -1,11 +1,11 @@
 # Go Report Card
 
-**Grade: A+** (99.5%)
+**Grade: A+** (100.0%)
 
 | Metric | Value |
 | ------ | ----- |
 | Files | 93 |
-| Issues | 4 |
+| Issues | 0 |
 
 ## Checks
 
@@ -14,22 +14,11 @@
 | gofmt | 100% |
 | go_vet | 100% |
 | ineffassign | 100% |
-| gocyclo | 95% |
+| gocyclo | 100% |
 | license | 100% |
 | misspell | 100% |
 
-## Issues
-
-### gocyclo
-
-- `pkg/license/vectors_test.go`
-  - Line 122: cyclomatic complexity 22 for function assertVector
-- `cmd/license-tool/verify.go`
-  - Line 13: cyclomatic complexity 18 for function cmdVerify
-- `pkg/license/revocation_state_mem_test.go`
-  - Line 23: cyclomatic complexity 16 for function TestMemRevocationStateStoreSaveRoundTrip
-- `pkg/fingerprint/scheme.go`
-  - Line 116: cyclomatic complexity 16 for function Parse
+No issues found. Nice work!
 
 ---
 
