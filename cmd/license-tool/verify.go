@@ -45,13 +45,9 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("verify: %w", err)
 	}
-	defaultKeyID := *keyID
-	if defaultKeyID == "" && bareKeyIDNeeded(pubkeys.values) {
-		env, perr := license.ParseEnvelope(licData)
-		if perr != nil {
-			return perr
-		}
-		defaultKeyID = env.KeyID
+	defaultKeyID, err := resolveVerifyKeyID(licData, *keyID, pubkeys.values)
+	if err != nil {
+		return err
 	}
 
 	ring, err := buildVerifyKeyRing(pubkeys.values, *keyringPath, defaultKeyID)
@@ -86,6 +82,17 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("%s", license.CodeOf(verr))
 	}
 	return nil
+}
+
+func resolveVerifyKeyID(data []byte, keyID string, pubkeys []string) (string, error) {
+	if keyID != "" || !bareKeyIDNeeded(pubkeys) {
+		return keyID, nil
+	}
+	envelope, err := license.ParseEnvelope(data)
+	if err != nil {
+		return "", err
+	}
+	return envelope.KeyID, nil
 }
 
 func loadVerifyRevocation(ring *license.KeyRing, keyringPath, path string) (license.RevocationProvider, error) {
