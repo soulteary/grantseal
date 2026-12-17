@@ -27,6 +27,7 @@ Commands:
   renew         Extend a signed subscription
   diff          Compare two signed license documents
   migrate       Reissue an approved legacy license under a new suite
+  migrate-check Check a v2 to v3 replacement on the target device
   issue         Issue and sign a license from a JSON config
   verify        Verify + policy-validate a license against a public key
   inspect       Verify signature and inspect claims (no entitlement checks)
@@ -71,6 +72,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch cmd {
 	case "algorithms":
 		err = cmdAlgorithms(rest, stdout, stderr)
+	case "migrate-check":
+		err = cmdCheckMigration(rest, stdout, stderr)
 	case "migrate":
 		err = cmdMigrate(rest, stdout, stderr)
 	case "keygen":
