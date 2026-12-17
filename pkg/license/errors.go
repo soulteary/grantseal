@@ -57,9 +57,13 @@ const (
 	// list's cryptographic authenticity (still CodeSignatureInvalid etc.) from
 	// its distribution freshness and local anti-replay state.
 	//
-	// CodeRevocationStale is returned when a validly-signed revocation list has
-	// a sequence lower than the highest sequence already recorded in the local
-	// high-water state store (an old list is being replayed).
+	// CodeRevocationRequired means a configured signed list is missing or unverified.
+	CodeRevocationRequired Code = "LICENSE_REVOCATION_REQUIRED"
+	// CodeRevocationListMismatch indicates that a signed list has a different
+	// identity from the one required by the client's trusted policy.
+	CodeRevocationListMismatch Code = "LICENSE_REVOCATION_LIST_MISMATCH"
+	// CodeRevocationStale indicates a signed sequence below the configured
+	// minimum or the highest sequence recorded in the local state store.
 	CodeRevocationStale Code = "LICENSE_REVOCATION_STALE"
 	// CodeRevocationFromFuture is returned when a revocation list's issued_at is
 	// further in the future than the tolerated clock skew allows.
@@ -159,6 +163,8 @@ var (
 	ErrProductRequired       = &Error{Code: CodeProductRequired}
 	ErrNonCanonicalPayload   = &Error{Code: CodeNonCanonicalPayload}
 
+	ErrRevocationListMismatch          = &Error{Code: CodeRevocationListMismatch}
+	ErrRevocationRequired              = &Error{Code: CodeRevocationRequired}
 	ErrRevocationStale                 = &Error{Code: CodeRevocationStale}
 	ErrRevocationFromFuture            = &Error{Code: CodeRevocationFromFuture}
 	ErrRevocationExpired               = &Error{Code: CodeRevocationExpired}

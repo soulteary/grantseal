@@ -24,6 +24,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	device := fs.String("device", "", "device fingerprint (required for device-bound licenses)")
 	revPath := fs.String("revocation", "", "path to a signed revocation list (optional)")
 	clockSkew := fs.Duration("clock-skew", 0, "tolerated clock skew (e.g. 2s, 5m); 0 uses the default/env value")
+	pins := listFlags(fs)
 	mode := policyFlag(fs, license.LegacyOnly)
 	asJSON := fs.Bool("json", false, "print a machine-readable validation result")
 	if err := parseFlags(fs, args); err != nil {
@@ -47,6 +48,10 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	}
 	if *clockSkew < 0 {
 		return commandError(stdout, *asJSON, usageErrorf("verify: negative -clock-skew"))
+	}
+	rp, err := pins.policy(*revPath, false)
+	if err != nil {
+		return commandError(stdout, *asJSON, err)
 	}
 	policy, err := parsePolicy(*mode)
 	if err != nil {
@@ -72,6 +77,9 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	}
 
 	opts := []license.Option{license.WithSignaturePolicy(policy)}
+	if pins.id != "" {
+		opts = append(opts, license.WithRequiredRevocation(pins.id, pins.min))
+	}
 	if *clockSkew > 0 {
 		opts = append(opts, license.WithClockSkew(*clockSkew))
 	}
@@ -83,7 +91,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 		DeviceFingerprint: *device,
 	}
 	if *revPath != "" {
-		revocation, err := loadVerifyRevocation(ring, *revKeyringPath, *revPath, policy)
+		revocation, err := loadVerifyRevocation(ring, *revKeyringPath, *revPath, policy, rp)
 		if err != nil {
 			return commandError(stdout, *asJSON, err)
 		}
@@ -105,7 +113,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-func loadVerifyRevocation(ring *license.KeyRing, keyringPath, path string, policy license.SignaturePolicy) (license.RevocationProvider, error) {
+func loadVerifyRevocation(ring *license.KeyRing, keyringPath, path string, policy license.SignaturePolicy, rp license.RevocationPolicy) (license.RevocationProvider, error) {
 	revRing, err := verifyRevocationKeyRing(ring, keyringPath)
 	if err != nil {
 		return nil, err
@@ -114,7 +122,7 @@ func loadVerifyRevocation(ring *license.KeyRing, keyringPath, path string, polic
 	if err != nil {
 		return nil, fmt.Errorf("verify: %w", err)
 	}
-	provider, err := license.LoadRevocationListWithSignaturePolicy(revRing, data, timeNow(), license.RevocationPolicy{RequireFresh: true}, policy)
+	provider, err := license.LoadRevocationListWithSignaturePolicy(revRing, data, timeNow(), rp, policy)
 	if err != nil {
 		return nil, fmt.Errorf("verify: load revocation: %w", err)
 	}

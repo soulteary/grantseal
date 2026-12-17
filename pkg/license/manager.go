@@ -13,12 +13,13 @@ import (
 // ties together the KeyRing, Verifier, TrustedTimeProvider, optional
 // anti-rollback store and revocation provider. It is safe for concurrent use.
 type Manager struct {
-	verifier   *Verifier
-	policy     SignaturePolicy
-	clock      TrustedTimeProvider
-	rollback   *RollbackStore
-	revocation RevocationProvider
-	skew       time.Duration
+	verifier     *Verifier
+	policy       SignaturePolicy
+	clock        TrustedTimeProvider
+	rollback     *RollbackStore
+	revocation   RevocationProvider
+	requiredList *RevocationPolicy
+	skew         time.Duration
 	// unscopedProduct, when true, permits Validate with an empty
 	// ValidationContext.ProductID (legacy behavior). Default false: validation
 	// must be scoped to a product or it fails closed with CodeProductRequired.
@@ -30,8 +31,9 @@ type Manager struct {
 }
 
 type cachedResult struct {
-	result    ValidationResult
-	expiresAt time.Time // wall-clock instant after which the cache is stale (zero = no time-based expiry)
+	result       ValidationResult
+	listDeadline time.Time // exclusive deadline for an explicitly required list
+	expiresAt    time.Time // wall-clock instant after which the cache is stale (zero = no time-based expiry)
 }
 
 // Option configures a Manager.
@@ -169,14 +171,9 @@ func (m *Manager) Validate(data []byte, ctx ValidationContext) (ValidationResult
 	if ctx.Revocation == nil {
 		ctx.Revocation = m.revocation
 	}
-	// A verified list loaded via the legacy API cannot weaken this Manager.
-	if signed, ok := ctx.Revocation.(*signedRevocation); ok {
-		if signed.legacyV1 && m.policy.MinProtocolVersion > 0 {
-			return invalidResult(CodeSignaturePolicy, now), denied()
-		}
-		if err := m.policy.check(signed.algorithm, now); err != nil {
-			return invalidResult(CodeOf(err), now), err
-		}
+	list, err := m.checkRevocation(ctx.Revocation, now)
+	if err != nil {
+		return invalidResult(CodeOf(err), now), err
 	}
 	if ctx.ClockSkew <= 0 {
 		ctx.ClockSkew = m.skew
@@ -198,7 +195,7 @@ func (m *Manager) Validate(data []byte, ctx ValidationContext) (ValidationResult
 		}
 	}
 
-	m.storeCache(result)
+	m.storeCache(result, list.ExpiresAt)
 	return result, nil
 }
 
@@ -294,7 +291,7 @@ func (m *Manager) Inspect(data []byte) (*Payload, error) {
 // a fresh cryptographic validation on every Validate call — the cache exists so
 // facade queries (CachedResult) can reflect the last good decision without
 // re-reading the license file.
-func (m *Manager) storeCache(r ValidationResult) {
+func (m *Manager) storeCache(r ValidationResult, listDeadline time.Time) {
 	var exp time.Time
 	if r.expiresAt != nil {
 		exp = *r.expiresAt
@@ -304,7 +301,7 @@ func (m *Manager) storeCache(r ValidationResult) {
 		exp = *r.graceUntil
 	}
 	m.mu.Lock()
-	m.cached = &cachedResult{result: r, expiresAt: exp}
+	m.cached = &cachedResult{result: r, expiresAt: exp, listDeadline: listDeadline}
 	m.mu.Unlock()
 }
 
@@ -331,12 +328,12 @@ func (m *Manager) CachedResult() (ValidationResult, bool) {
 	if c == nil {
 		return ValidationResult{}, false
 	}
-	if !c.expiresAt.IsZero() {
+	if !c.expiresAt.IsZero() || !c.listDeadline.IsZero() {
 		now, err := m.clock.Now()
 		if err != nil {
 			return ValidationResult{}, false
 		}
-		if now.UTC().After(c.expiresAt) {
+		if (!c.expiresAt.IsZero() && now.After(c.expiresAt)) || (!c.listDeadline.IsZero() && !now.Before(c.listDeadline)) {
 			return ValidationResult{}, false
 		}
 	}
