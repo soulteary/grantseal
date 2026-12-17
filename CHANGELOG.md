@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## Unreleased
+## [1.4.1] - 2026-12-18
 
 ### Verification and delivery
 
@@ -530,6 +530,7 @@ written in Go 1.26 using **only the standard library**.
   is recorded here (see the 0.9.0 entry, which raises it to `2` and adds
   signing-domain separation).
 
+[1.4.1]: https://github.com/soulteary/grantseal/pull/26
 [1.4.0]: https://github.com/soulteary/grantseal/pull/25
 [1.3.0]: https://github.com/soulteary/grantseal/pull/24
 [1.1.3]: https://github.com/soulteary/grantseal/compare/v1.1.2...v1.1.3
