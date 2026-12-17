@@ -22,6 +22,10 @@ evaluate ML-DSA-65 first. Deploy compatible clients before issuing [v3](./docs/e
 documents. See the [compatibility matrix](./docs/enUS/compatibility.md),
 [key management](./docs/enUS/key-management.md) and [migration guide](./docs/enUS/migration.md).
 
+**In development for v1.5.0** · [Offline client policy](./docs/enUS/offline-policy.md)
+adds trusted JSON settings, required revocation lists and a read-only
+`migrate-check` command for device rollout. The v1.4.1 CLI predates these options.
+
 Its goal is to **raise the cost of forgery and offline tampering**, not to make
 software uncrackable. See [`SECURITY.md`](./SECURITY.md) for the honest threat
 model and limits.
@@ -64,7 +68,7 @@ model and limits.
 | `pkg/license`          | **Client-side** verification only. Public keys, signature checking, validation orchestration, fail-closed. **Never contains private keys.** |
 | `pkg/fingerprint`      | Cross-platform device fingerprint (Linux/macOS/Windows + fallback).  |
 | `internal/issuer`      | **Issuer-side** private-key logic (keygen, signing, issuing, revocation lists). Isolated via Go `internal/`. |
-| `cmd/license-tool`     | Issuer CLI: `keygen`, `public-key`, `lint`, `request`, `issue`, `batch`, `renew`, `diff`, `verify`, `inspect`, `fingerprint`, `revoke-list`, `algorithms`, `migrate`, `version`. |
+| `cmd/license-tool`     | Issuer CLI: `keygen`, `public-key`, `lint`, `request`, `issue`, `batch`, `renew`, `diff`, `verify`, `inspect`, `fingerprint`, `revoke-list`, `algorithms`, `migrate`, `migrate-check`, `version`. |
 | `examples/`            | Client integration & batch-issue config examples. See [`examples/README.md`](./examples/README.md). |
 
 ### Quick start
@@ -308,6 +312,9 @@ jq '.metadata.component.name, (.components // [] | length)' \
 请先部署兼容的客户端，再签发 [v3 文件](./docs/zhCN/protocol-v3.md)。
 参阅[兼容矩阵](./docs/zhCN/compatibility.md)、[密钥管理](./docs/zhCN/key-management.md)及[存量迁移指南](./docs/zhCN/migration.md)。
 
+**v1.5.0 开发中** · [离线客户端策略](./docs/zhCN/offline-policy.md)支持可信 JSON 配置、
+强制撤销列表和设备端只读验收命令 `migrate-check`。已发布的 v1.4.1 CLI 尚不支持这些选项。
+
 它的目标是**提高伪造与离线篡改的成本**，而非让软件不可破解。诚实的威胁模型与边界
 见 [`SECURITY.md`](./SECURITY.md)。
 
@@ -347,7 +354,7 @@ jq '.metadata.component.name, (.components // [] | length)' \
 | `pkg/license` | **客户端**验证（公钥、签名校验、校验编排、fail-closed），**绝不含私钥**。 |
 | `pkg/fingerprint` | 跨平台设备指纹（Linux/macOS/Windows + 回退）。 |
 | `internal/issuer` | **签发端**私钥逻辑（keygen、签名、签发、撤销列表），通过 Go `internal/` 隔离。 |
-| `cmd/license-tool` | 签发端 CLI：`keygen`、`public-key`、`lint`、`request`、`issue`、`batch`、`renew`、`diff`、`verify`、`inspect`、`fingerprint`、`revoke-list`、`algorithms`、`migrate`、`version`。 |
+| `cmd/license-tool` | 签发端 CLI：`keygen`、`public-key`、`lint`、`request`、`issue`、`batch`、`renew`、`diff`、`verify`、`inspect`、`fingerprint`、`revoke-list`、`algorithms`、`migrate`、`migrate-check`、`version`。 |
 | `examples/` | 客户端集成与批量签发配置示例，见 [`examples/README.md`](./examples/README.md)。 |
 
 ### 快速开始

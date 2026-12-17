@@ -82,6 +82,12 @@ schema 2 业务载荷。v2 编码和默认行为保持不变，旧客户端无�
 v2 撤销密钥窗口以验证时间为准，v3 以签名体内的签发时间为准。
 应用须保证自定义撤销提供方可信且及时更新。参阅[兼容矩阵](docs/zhCN/compatibility.md)和[迁移指南](docs/zhCN/migration.md)。
 
+The [v1.5.0 development options](docs/enUS/offline-policy.md) add trusted client configuration.
+They do not change existing license, revocation or key encodings. Upgrade CLI binaries before deploying the new flags.
+
+[v1.5.0 开发版选项](docs/zhCN/offline-policy.md)增加客户端可信配置。许可、撤销列表和密钥编码保持不变。
+请先升级 CLI，再部署新参数。
+
 ### 1.1 Device-binding fingerprint scheme (Scheme A) · 设备指纹格式
 
 - Surface: the string values stored in a signed license's

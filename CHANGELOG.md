@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## Unreleased
+
+### Offline deployment (v1.5.0 development)
+
+- Load a [trusted client policy](docs/enUS/offline-policy.md) in Go or with
+  `-policy-file`. Restrict suites, protocol versions and retirement dates.
+- Require a signed revocation list by ID and minimum sequence. Enforce the
+  exact validity window at load and use, including for perpetual licenses.
+- Check a signed v2 to v3 replacement on the target device with `migrate-check`
+  or `Manager.CheckMigration`. Keep issuer approval and application authorization separate.
+- Add tested [migration steps](docs/enUS/migration.md), policy fuzzing and
+  [ARM64 and AMD64 measurements](docs/enUS/performance.md). Existing defaults and wire formats remain unchanged.
+
+新增[可信客户端策略](docs/zhCN/offline-policy.md)、撤销列表标识及最低序号约束。
+支持使用公钥在设备端只读核对换签权益，签发审批与运行时授权仍需分别执行。
+补充[离线迁移演练](docs/zhCN/migration.md)、策略模糊测试和[双平台实测](docs/zhCN/performance.md)。
+默认策略和现有文件格式保持不变。
+
 ## [1.4.1] - 2026-12-18
 
 ### Verification and delivery

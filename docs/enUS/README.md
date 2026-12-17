@@ -15,6 +15,8 @@ uncrackable; see [`../../SECURITY.md`](../../SECURITY.md) for the honest limits.
 experimental, opt-in ML-DSA and hybrid signatures. See the [working examples](post-quantum.md),
 [compatibility matrix](compatibility.md), [key management](key-management.md)
 and [migration guide](migration.md). Update clients before distributing v3 files.
+See the [v1.5.0 development guide](offline-policy.md) for trusted policy files,
+required revocation lists and device acceptance.
 
 ## Architecture
 
@@ -406,8 +408,9 @@ surfaced in Go under two identifiers (`CodeFeatureUnavailable` and its alias
   `CheckLimitStrict`) queried a limit key the license does not declare. *Trigger:*
   a typo'd or forgotten limit key. *UX:* fail-closed so an undeclared limit is
   not silently unlimited.
-- **`LICENSE_REVOCATION_STALE`** — A validly-signed revocation list has a lower
-  sequence than the local high-water state (an old list is being replayed).
+- **`LICENSE_REVOCATION_REQUIRED`** — The manager requires a verified schema-2 list. Supply the current signed list.
+- **`LICENSE_REVOCATION_LIST_MISMATCH`** — The verified list belongs to a different list ID. Check the update package.
+- **`LICENSE_REVOCATION_STALE`** — The signed sequence falls below the configured minimum or the highest sequence already recorded.
   *Trigger:* replay of an older revocation list. *UX:* keep the newer known
   state; reject the stale list.
 - **`LICENSE_REVOCATION_FROM_FUTURE`** — A revocation list's `issued_at` is

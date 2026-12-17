@@ -107,6 +107,13 @@ a key has been compromised. Grantseal claims no certification.
 See [post-quantum signatures](docs/enUS/post-quantum.md),
 [key management](docs/enUS/key-management.md) and [migration](docs/enUS/migration.md).
 
+[Offline policy](docs/enUS/offline-policy.md) is trusted external configuration. Protect
+its origin, clock, sequence floor and updates independently. A required list
+expires even for perpetual licenses. Replace it before the deadline. Storing
+a fixed minimum alone cannot detect a replay above that minimum. The CLI does
+not remember prior sequences. Treat `migrate-check` output as unsigned diagnostic
+information and always authorize with fresh validation.
+
 ## Key lifecycle
 
 - **Generate** keys with `license-tool keygen` on a trusted issuer machine.

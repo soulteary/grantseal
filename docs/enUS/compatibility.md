@@ -4,6 +4,10 @@
 
 Software versions, envelope protocols and payload schemas are independent. Software v1.4.0 adds an experimental [protocol v3](protocol-v3.md) envelope. Both v3 and [protocol v2](protocol-v2.md) carry the same canonical business schema 2. A possible software v2.0.0 is future work. No future default or retirement date is assumed.
 
+The [v1.5.0 development options](offline-policy.md) add `-policy-file` and list constraints.
+Older CLIs need an upgrade for these flags. `migrate-check` requires `require-post-quantum`
+or `require-hybrid` even when a more permissive mode has a v3 floor.
+
 ## Verification matrix
 
 “Yes” means the suite is eligible. A trusted, enabled key, a valid signature and applicable license or list checks are still required.
