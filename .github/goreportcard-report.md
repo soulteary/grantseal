@@ -1,11 +1,11 @@
 # Go Report Card
 
-**Grade: A+** (100.0%)
+**Grade: A+** (99.3%)
 
 | Metric | Value |
 | ------ | ----- |
-| Files | 93 |
-| Issues | 0 |
+| Files | 112 |
+| Issues | 7 |
 
 ## Checks
 
@@ -14,11 +14,29 @@
 | gofmt | 100% |
 | go_vet | 100% |
 | ineffassign | 100% |
-| gocyclo | 100% |
+| gocyclo | 93% |
 | license | 100% |
 | misspell | 100% |
 
-No issues found. Nice work!
+## Issues
+
+### gocyclo
+
+- `cmd/license-tool/renew.go`
+  - Line 14: cyclomatic complexity 16 for function cmdRenew
+- `cmd/license-tool/main.go`
+  - Line 61: cyclomatic complexity 16 for function run
+- `cmd/license-tool/lint_test.go`
+  - Line 67: cyclomatic complexity 16 for function TestLintWithoutKey
+- `cmd/license-tool/batch_test.go`
+  - Line 153: cyclomatic complexity 16 for function TestBatchStagingFailure
+- `cmd/license-tool/json_test.go`
+  - Line 76: cyclomatic complexity 18 for function TestOfflineDeliveryLifecycle
+  - Line 24: cyclomatic complexity 16 for function TestJSONCLI
+- `cmd/license-tool/docs_smoke_test.go`
+  - Line 12: cyclomatic complexity 18 for function TestDocumentedCommands
+- `pkg/fingerprint/request_test.go`
+  - Line 10: cyclomatic complexity 16 for function TestNewDeviceRequest
 
 ---
 

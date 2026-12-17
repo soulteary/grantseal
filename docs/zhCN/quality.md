@@ -18,16 +18,16 @@
 
 ## 记录环境
 
-- 提交：`f7b22fb550b07c80bc82bb0513572ea1557af1fa`
-- 生成时间（UTC）：`2026-12-04T02:22:52Z`
-- Go 版本：`go1.27.4`
+- 提交：`8d0be2d17ba0aec86bde9e0e16fdbe7f3e01f61c`
+- 生成时间（UTC）：`2026-12-17T14:30:27Z`
+- Go 版本：`go1.27.5`
 - 操作系统 / 架构：`linux/amd64`
 
 这些值取自 `.github/go-test-report.json` 的 `environment` 字段（唯一的机器可读来源），因此不会与实际运行漂移。
 
 ## 总覆盖率
 
-- **总计：** `95.15%` 语句覆盖率（2042/2146）
+- **总计：** `95.78%` 语句覆盖率（2429/2536）
 - 覆盖率门禁（CI）：`93%`（实测总覆盖率向下取整；确保同一提交不会失败于自身门禁）
 
 根 README 的 Coverage 徽章由 CI 基于同一次运行生成。
@@ -36,10 +36,10 @@
 
 | 包 | 覆盖率 |
 | -- | ------ |
-| `pkg/license` | `96.2%` |
-| `pkg/fingerprint` | `96.7%` |
-| `internal/issuer` | `93.2%` |
-| `cmd/license-tool` | `93.2%` |
+| `pkg/license` | `96.5%` |
+| `pkg/fingerprint` | `97.1%` |
+| `internal/issuer` | `93.6%` |
+| `cmd/license-tool` | `95.2%` |
 | `examples/client` | `0.0%`（示例代码，无测试） |
 
 <!-- END:GENERATED-COVERAGE -->
