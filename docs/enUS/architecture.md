@@ -10,26 +10,11 @@ fingerprint scheme. It reflects the code in `pkg/license` and `pkg/fingerprint`.
 
 ## Trust boundaries
 
-grantseal splits cleanly into an **issuer side** (holds the private key) and a
-**client side** (holds only public keys). Go's `internal/` mechanism makes the
-issuer package unimportable by clients, so private-key logic cannot link into a
-client binary.
-
-```
-                 Issuer machine (trusted)              |        Client / customer (untrusted)
-                                                        |
-  cmd/license-tool  ──uses──▶  internal/issuer          |   application ──imports──▶ pkg/license
-      keygen                     private key (0600)     |                              KeyRing (public keys only)
-      issue        ──signs──▶    Ed25519 sign           |                              Verifier / Validator
-      revoke-list                canonical payload      |                              Manager (file I/O, cache)
-                                     │                   |                                  │
-                                     ▼                   |                                  ▼
-                              customer.lic  ───────ships over any channel──────▶  verify + policy-validate
-                              revoked.json                                        (fail-closed, stable errors)
-                                                        |
-  Trust boundary: the private key never crosses this line. Only signed artifacts
-  (licenses, revocation lists) and public keys do.
-```
+A trusted issuer manages private keys and order approval. `internal/issuer`
+handles issuance, and `internal/suite` implements suite selection and composite
+encoding using standard-library primitives. Clients verify with `pkg/license`.
+Public keys and policy come from a trusted update channel. Licenses and signed
+revocation lists may travel over untrusted media.
 
 Key properties:
 
@@ -51,24 +36,25 @@ Key properties:
 > lives in [`protocol-v2.md`](./protocol-v2.md). This section is a summary; when
 > it and `protocol-v2.md` disagree, `protocol-v2.md` (and the golden tests) win.
 
-A license on disk is a JSON `Envelope`:
+Version 1.4.0 adds the optional [v3 envelope](protocol-v3.md). Its signature
+binds protocol, purpose, suite, key ID and the full canonical schema 2 claims.
+Hybrid carries one complete composite signature. Both parts must verify under
+the [client policy](compatibility.md).
+
+The default v2 license uses the following JSON `Envelope`.
 
 ```json
 {
   "algorithm": "Ed25519",
   "key_id": "k1",
   "payload": "<Base64URL(canonical payload bytes)>",
-  "signature": "<Base64URL(Ed25519 signature over the payload bytes)>"
+  "signature": "<Base64URL(Ed25519 signature over v2 domain and payload bytes)>"
 }
 ```
 
-- `payload` is the **canonical** (deterministic, sorted-key) JSON of the
-  `Payload`, Base64URL-encoded **verbatim**. The client verifies the signature
-  against the exact bytes carried in `payload` — it does not re-serialize the
-  payload — so there is no room for a canonicalization mismatch between issuer
-  and client.
-- `signature` is the Base64URL-encoded Ed25519 signature over those payload
-  bytes.
+- `payload` contains the canonical sorted-key JSON. The verifier authenticates
+  the bytes received and checks equality with the re-encoded canonical claims.
+- `signature` authenticates the v2 license domain and canonical payload with Ed25519.
 - Both `payload` and `signature` are parsed as **URL-safe Base64 only**;
   standard-alphabet Base64 (with `+`/`/`) is rejected.
 - `ParseEnvelope` enforces the 64 KiB size cap, uses `DisallowUnknownFields`,
@@ -96,30 +82,11 @@ sorting, HTML escaping, number fidelity, or null handling fails the test.
 
 ## Verification order
 
-`Manager.LoadAndValidate` (and the underlying `Verifier` + validator) run in a
-fixed, security-motivated order:
-
-1. Read the license file (reject if `> 64 KiB`).
-2. Parse the envelope (`DisallowUnknownFields`, reject trailing data).
-3. Check the algorithm is `Ed25519`.
-4. Resolve `key_id` in the `KeyRing` (must be enabled, not revoked, within its
-   validity window).
-5. Verify the Ed25519 signature over the canonical payload bytes.
-6. Check the payload's `key_id` matches the envelope `key_id` and the schema
-   version is `2` (`LicenseSchemaVersion`).
-7. **Anti-rollback state is loaded, checked, and saved only *here* — after the
-   signature is proven authentic.** This ordering is deliberate: if untrusted
-   input could load/mutate the trusted-time high-water mark *before* the
-   signature is verified, a forged file could poison the rollback state (e.g.
-   push the high-water mark forward to force spurious `LICENSE_CLOCK_ROLLBACK`,
-   or reset it). Verifying first means only authentic licenses ever touch
-   trusted time state.
-8. Enum whitelist + `license_type` time semantics.
-9. Revocation check.
-10. Time checks (`not_before` / expiry / grace).
-11. Device binding.
-12. Product / version constraint.
-13. Return a **read-only** `ValidationResult`.
+1. `Manager.LoadAndValidate` reads a file of at most 64 KiB, obtains trusted time and requires an expected product by default.
+2. Parse the envelope strictly. Check the protocol, purpose and suite against trusted policy and key metadata. Reject disabled or revoked keys.
+3. Verify the signature and check the payload, key ID, issuance window, canonical encoding and business schema.
+4. Check field constraints, issuance time, revocation, product, activation, version and device. Evaluate expiry and grace.
+5. For eligible trials and subscriptions, check and persist rollback state if configured. Return a read-only result.
 
 If the anti-rollback state file is corrupt, the policy is fail-closed by
 `license_type`: `trial`/`subscription` are rejected
@@ -133,16 +100,16 @@ verified in CI).
 
 ## Revocation & offline freshness
 
-- A revocation list is authenticated exactly like a license: canonical bytes,
-  Ed25519 signature, verified client-side against the same `KeyRing`. Its
-  `key_id` inside the signed body must match the envelope `key_id`, the schema
-  must be `2` (`RevocationSchemaVersion`), and the entry count is capped at
-  `MaxRevokedIDs`.
-- The v2 list carries `list_id`, a monotonically increasing `sequence`,
+- Authenticate lists independently, optionally using a separate keyring. V2
+  checks key windows at verification time, v3 at the signed issuance time.
+  `LoadRevocationListWithSignaturePolicy` enforces list and signature policies.
+  A custom `RevocationProvider` is trusted by the caller. Signed and outer key
+  IDs must match. `MaxRevokedIDs` caps the entry count.
+- Both protocols carry a schema 2 list with `list_id`, a monotonically increasing `sequence`,
   `issued_at`, and `expires_at` inside the signed body. Four distinct
   properties are enforced independently, in order:
-  1. **Signature authenticity** — the list is really from the issuer (Ed25519
-     over the revocation signing domain + canonical bytes).
+  1. **Signature authenticity** — verify the selected suite under the dedicated
+     revocation domain.
   2. **Static structural invariants** — enforced **unconditionally** by
      `validateRevocationV2Static` after authentication and before any
      time-relative check, and NOT relaxed by `WithoutFreshness`:

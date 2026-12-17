@@ -5,15 +5,20 @@
 相关文档：[架构](./architecture.md) · [质量与覆盖率](./quality.md) · [性能](./performance.md) · [安全](../../SECURITY.md) · [离线交付](./delivery.md)
 
 grantseal 是使用 Go 1.27.5 **纯标准库**实现的离线软件授权库与 CLI。它负责签发、
-验证与管理基于 **Ed25519** 签名的授权文件，支持设备绑定、功能/额度门禁、带宽限期
+验证与管理签名授权文件，支持设备绑定、功能/额度门禁、带宽限期
 的到期策略、时钟回拨检测以及签名撤销列表。它的目标是提高伪造与离线篡改的成本——
 而非让软件不可破解；诚实的边界见 [`../../SECURITY.md`](../../SECURITY.md)。
+
+**签名策略。** 默认使用 Ed25519 v2。v1.4.0 增加显式选择的实验性 ML-DSA 与混合签名。
+新部署见[后量子签名实操](post-quantum.md)，存量部署见[兼容矩阵](compatibility.md)、
+[密钥管理](key-management.md)和[迁移指南](migration.md)。请先更新客户端，再下发 v3 文件。
 
 ## 架构
 
 ```
 pkg/license/       客户端验证（仅公钥，fail-closed）
 pkg/fingerprint/   跨平台设备指纹
+internal/suite/    签名算法与复合签名编码
 internal/issuer/   签发端签名逻辑（私钥；客户端无法 import）
 cmd/license-tool/  签发端 CLI
 examples/          客户端集成 + 批量签发配置
@@ -41,15 +46,14 @@ examples/          客户端集成 + 批量签发配置
 - `metadata`：自由字符串映射。
 - `key_id`：必须与签名密钥、信封一致。
 
-签名覆盖 payload 的确定性**规范化**（键排序）JSON。传输格式为
-`Envelope{algorithm,key_id,payload,signature}`，其中 `payload` 与 `signature`
-为 Base64URL。公钥/私钥文件仅按 **URL-safe Base64** 解析（`AddPublicKeyBase64` /
-`DecodePrivateKey`）；含 `+`/`/` 的标准字母表 Base64 会被拒绝，以消除歧义解析。
+[v2 信封](protocol-v2.md) 使用单个 `signature` 字段和未加标签的 Ed25519 密钥。
+[v3 信封](protocol-v3.md) 使用含一个完整签名的 `signatures` 数组，认证协议、用途、算法、
+密钥标识与规范化载荷。v3 公钥带算法标签。两种格式的数据字段都使用带填充的 Base64URL。
 
 ## 验证流程
 
 1. 读取不超过 64 KiB 的授权文件，默认要求调用方提供产品标识。
-2. 解析信封，验证 Ed25519 签名，核对载荷内的密钥标识、密钥在签发时的有效性及规范化编码。
+2. 依据受信策略与公钥验证信封签名，核对载荷内的密钥标识、密钥在签发时的有效性及规范化编码。
 3. 校验数据格式、必填字段、签发时间、撤销状态、产品标识、生效时间、版本和设备绑定，再判断是否到期或处于宽限期。
 4. 若启用了防回拨存储，仅对有效或处于宽限期的试用和订阅许可检查并保存状态。状态文件损坏时返回
    `LICENSE_STATE_INTEGRITY_FAILURE`。永久许可不会读写或重置该文件。
@@ -275,8 +279,7 @@ func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
 
 每条失败路径都会返回稳定、机器可读的 `LICENSE_*` 错误码（见
 [`../../pkg/license/errors.go`](../../pkg/license/errors.go)）。这些字符串是公开
-契约的一部分，可安全用于 UX 分支判断；用 `license.CodeOf(err)` 提取。完整清单
-共 **31 个 wire code**（`LICENSE_OK` 加 30 个失败码）。注意
+契约的一部分，可安全用于 UX 分支判断；用 `license.CodeOf(err)` 提取。注意
 `LICENSE_FEATURE_UNAVAILABLE` 在 Go 中以两个标识符（`CodeFeatureUnavailable`
 及其别名 `CodeFeatureDenied`）暴露，但仍是同一个 wire code：
 
@@ -288,9 +291,11 @@ func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
   *UX：* 判为无效，要求重新导入。
 - **`LICENSE_MALFORMED`** —— 信封/JSON 无法解析或结构非法。*触发：* 文件被截断/
   篡改或类型错误。*UX：* 提示"许可文件无效"，引导重新导入。
-- **`LICENSE_UNSUPPORTED_ALGORITHM`** —— 信封算法不是 `Ed25519`。*触发：* 算法字段
+- **`LICENSE_UNSUPPORTED_ALGORITHM`** —— 算法未知或与协议、密钥不兼容。*触发：* 算法字段
   错误或被伪造。*UX：* 判为无效。
-- **`LICENSE_UNSUPPORTED_SCHEMA`** —— `schema_version` 不为 `2`。*触发：* 由不兼容
+- **`LICENSE_SIGNATURE_POLICY`** —— 所选策略、协议下限或退役时间拒绝了文件。请核对受信配置，不自动降级。
+- **`LICENSE_MIGRATION_DENIED`** —— 订单审批缺失或与载荷不匹配。请由签发方复核。
+- **`LICENSE_UNSUPPORTED_SCHEMA`** —— 业务格式或外层协议版本不受支持。*触发：* 由不兼容
   的新/旧工具签发。*UX：* 提示升级应用或换取兼容许可。
 - **`LICENSE_KEY_UNKNOWN`** —— 信封 `key_id` 不在客户端公钥环内。*触发：* 由应用未
   内置的密钥签发。*UX：* 判为无效，可能是构建/渠道不匹配。

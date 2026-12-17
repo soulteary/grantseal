@@ -6,16 +6,22 @@ Related docs: [architecture](./architecture.md) · [quality & coverage](./qualit
 
 grantseal is an offline software licensing library and CLI built with
 Go 1.27.5 and **only the standard library**. It issues, verifies, and manages
-Ed25519-signed licenses with device binding, feature/limit gating, expiry with
+signed licenses with device binding, feature/limit gating, expiry with
 grace periods, clock-rollback detection, and signed revocation lists. Its goal
 is to raise the cost of forgery and offline tampering — not to make software
 uncrackable; see [`../../SECURITY.md`](../../SECURITY.md) for the honest limits.
+
+**Signature policy.** Ed25519 v2 remains the default. Version 1.4.0 adds
+experimental, opt-in ML-DSA and hybrid signatures. See the [working examples](post-quantum.md),
+[compatibility matrix](compatibility.md), [key management](key-management.md)
+and [migration guide](migration.md). Update clients before distributing v3 files.
 
 ## Architecture
 
 ```
 pkg/license/       client-side verification (public keys only, fail-closed)
 pkg/fingerprint/   cross-platform device fingerprint
+internal/suite/    signature algorithms and composite encoding
 internal/issuer/   issuer-side signing (private keys; unimportable by clients)
 cmd/license-tool/  issuer CLI
 examples/          client integration + batch-issue config
@@ -50,16 +56,15 @@ Runnable examples and multi-scenario issue/verify configs live in
 | `metadata`           | Free-form string map.                                      |
 | `key_id`             | Must match the signing key and envelope.                   |
 
-Signatures cover the deterministic **canonical** (sorted-key) JSON of the
-payload. The wire format is an `Envelope{algorithm,key_id,payload,signature}`
-where `payload` and `signature` are Base64URL. Public and private key files are
-parsed as **URL-safe Base64 only** (`AddPublicKeyBase64` / `DecodePrivateKey`);
-standard-alphabet Base64 (with `+`/`/`) is rejected to avoid ambiguous parsing.
+[V2](protocol-v2.md) uses one `signature` field and untagged Ed25519 keys.
+[V3](protocol-v3.md) uses a `signatures` array with one complete signature
+and authenticates the protocol, purpose, suite, key ID and canonical claims.
+V3 public keys carry a suite tag. Both formats encode binary data with padded Base64URL.
 
 ## Verification flow
 
 1. Read the license (up to 64 KiB) and check the expected product is set.
-2. Parse the envelope and verify its Ed25519 signature. Check the signed
+2. Verify the signature under trusted policy and keys. Check the signed
    payload's key ID, the key's validity at issuance and the canonical encoding.
 3. Validate the schema, fields, issuance time, revocation, product ID,
    activation time, version and device binding. Determine expiry and grace.
@@ -320,8 +325,7 @@ See [`../../examples/client/main.go`](../../examples/client/main.go).
 Every failure path returns a stable, machine-readable `LICENSE_*` code (see
 [`../../pkg/license/errors.go`](../../pkg/license/errors.go)). These strings are
 part of the public contract and are safe to switch on for UX. Use
-`license.CodeOf(err)` to extract one. The full set is **31 distinct wire codes**
-(`LICENSE_OK` plus 30 failure codes). Note that `LICENSE_FEATURE_UNAVAILABLE` is
+`license.CodeOf(err)` to extract one. Note that `LICENSE_FEATURE_UNAVAILABLE` is
 surfaced in Go under two identifiers (`CodeFeatureUnavailable` and its alias
 `CodeFeatureDenied`) but is a single wire code:
 
@@ -335,9 +339,11 @@ surfaced in Go under two identifiers (`CodeFeatureUnavailable` and its alias
 - **`LICENSE_MALFORMED`** — Envelope/JSON cannot be parsed or is structurally
   invalid. *Trigger:* truncated/edited file, wrong file type. *UX:* "invalid
   license file", offer re-import.
-- **`LICENSE_UNSUPPORTED_ALGORITHM`** — Envelope algorithm is not `Ed25519`.
+- **`LICENSE_UNSUPPORTED_ALGORITHM`** — Unknown algorithm or a protocol/key mismatch.
   *Trigger:* wrong/forged algorithm field. *UX:* reject as invalid.
-- **`LICENSE_UNSUPPORTED_SCHEMA`** — `schema_version` is not `2`. *Trigger:* a
+- **`LICENSE_SIGNATURE_POLICY`** — Check the trusted policy, minimum protocol and retirement cutoff. Never retry with weaker requirements.
+- **`LICENSE_MIGRATION_DENIED`** — Issuer approval is absent or mismatched. Reconcile the original order.
+- **`LICENSE_UNSUPPORTED_SCHEMA`** — Unsupported payload schema or protocol version. *Trigger:* a
   license issued by a newer/older incompatible tool. *UX:* prompt to upgrade the
   app or obtain a compatible license.
 - **`LICENSE_KEY_UNKNOWN`** — The envelope `key_id` is not in the client's key

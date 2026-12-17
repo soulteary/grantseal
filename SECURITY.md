@@ -8,7 +8,7 @@ grantseal is an **offline** licensing system. Its goal is to **raise the cost of
 forgery and offline tampering**, not to make software uncrackable. It provides:
 
 - **Origin authentication and integrity** for licenses and revocation lists via
-  Ed25519 signatures over a deterministic canonical payload.
+  Ed25519 v2 or explicitly enabled ML-DSA and hybrid v3 signatures over domain-separated canonical payloads.
 - A **fail-closed** client verifier that returns stable `LICENSE_*` codes on
   every supported entry point instead of panicking on malformed input
   (continuously exercised by the race detector and fuzz targets in CI).
@@ -24,7 +24,7 @@ protection against a privileged (root/admin) local adversary.
 | Boundary | Trusted side | Untrusted side | Enforced by |
 | -------- | ------------ | -------------- | ----------- |
 | Private key material | Issuer machine (`internal/issuer` + CLI) | Everything shipped to customers | Go `internal/` (clients cannot import `internal/issuer`); CI scans the final release archives for key material and enforces an archive allowlist |
-| Signature verification | Embedded public key(s) in the client `KeyRing` | The license file, revocation list, and their transport | `pkg/license` Ed25519 verification over canonical bytes |
+| Signature verification | Embedded public key(s) in the client `KeyRing` | The license file, revocation list, and their transport | `pkg/license` verifies the selected suite over domain-separated canonical bytes |
 | Anti-rollback state | HMAC key derived from a built-in secret + device fingerprint | The on-disk state file | HMAC-SHA256 tag checked with `subtle.ConstantTimeCompare` — **tamper-evident** against ordinary file edits, **not** secret storage (the built-in secret is recoverable from the binary; see [Clock & rollback limits](#clock--rollback-limits)) |
 | Time source | Caller-supplied clock / `TrustedTimeProvider` | The local system clock | Rollback high-water-mark heuristic (naive rollback only) |
 | Device identity | Hashed fingerprint categories | Raw hardware identifiers | `pkg/fingerprint` never exports or logs raw values |
@@ -38,9 +38,9 @@ the signature verifies (see [architecture](docs/enUS/architecture.md#verificatio
 
 | Threat | Protection | Residual risk / limits |
 | ------ | ---------- | ---------------------- |
-| **Forgery** — mint a license that verifies | Ed25519 signature; without the private key an attacker cannot produce a valid signature over the embedded public key | Depends on the private key staying secret and the public key reaching the client through a trusted channel |
+| **Forgery** — mint a license that verifies | The client checks signatures against trusted keys and configured policy | Depends on the private key staying secret and the public key reaching the client through a trusted channel |
 | **Tampering** — edit edition/expiry/limits/device list | Signature covers the **complete canonical payload**; any change yields `LICENSE_SIGNATURE_INVALID` | None for the signed bytes; unsigned transport metadata is not authenticated |
-| **Algorithm / schema downgrade** | Only `Ed25519` and `schema_version = 2` are accepted; unknown algorithms/enums are rejected, never silently downgraded | New algorithms require an explicit, signed schema bump |
+| **Algorithm / schema downgrade** | V2 accepts only Ed25519. V3 binds suite, purpose, key ID and protocol to the signed payload. No fallback | A compatibility policy still accepts approved old keys until retired |
 | **Key substitution / splicing** | The payload `key_id` must equal the envelope `key_id`; unknown/disabled/out-of-window keys are rejected | Relies on correct key-ring configuration by the client |
 | **Naive clock rollback** — move the clock back to dodge expiry | Integrity-protected local state records a trusted-time high-water mark; large backward jumps report `LICENSE_CLOCK_ROLLBACK` | Detects, does not prevent; a root/admin adversary can delete state or manipulate time beyond the heuristic |
 | **Resource exhaustion** | Independent size caps (`MaxLicenseFileSize`, `MaxRevocationFileSize`, `MaxRollbackStateSize`), a revoked-ID cap (`MaxRevokedIDs`), payload entry/length caps, and `DisallowUnknownFields` with trailing-data rejection | Bounds work; does not bound attacker retries |
@@ -50,13 +50,15 @@ the signature verifies (see [architecture](docs/enUS/architecture.md#verificatio
 
 ## Cryptography red lines (enforced in code)
 
-- **Ed25519 only.** PKCS#1v1.5, MD5, SHA-1, ECB, and any home-grown scheme are
-  forbidden.
+- **V2 defaults to Ed25519.** V3 permits only the registered ML-DSA suites
+  and the RFC 10073 ML-DSA-65 + Ed25519 composite. Both components must verify.
+  Never reuse component keys or retry a weaker scheme. PKCS#1v1.5, MD5,
+  SHA-1, ECB and custom signature designs remain prohibited.
 - **Signatures provide origin authentication and integrity, not
   confidentiality.** The canonical payload is Base64URL-encoded, not encrypted;
   anyone can read a license's contents. Do not put secrets in a payload.
 - Sensitive comparisons use `crypto/subtle.ConstantTimeCompare`.
-- **Key material is parsed as URL-safe Base64 only.** `AddPublicKeyBase64` and
+- **Key bytes use padded Base64URL.** V3 also requires a suite and key-type prefix. `AddPublicKeyBase64` and
   `DecodePrivateKey` reject standard-alphabet Base64 (with `+`/`/`) so there is a
   single unambiguous encoding for keys.
 - `limits` are range-validated; negative/overflowing values are rejected.
@@ -74,9 +76,8 @@ the signature verifies (see [architecture](docs/enUS/architecture.md#verificatio
 The isolation is a property you can verify, not a promise:
 
 - Clients import **only** `pkg/license` plus their embedded **public** keys.
-  Signing lives entirely under `internal/issuer`, which Go's `internal/`
-  mechanism makes **unimportable** by any package outside this module's issuer
-  tree — so private-key logic cannot link into a client binary.
+  The issuer uses `internal/issuer` and `internal/suite`. External clients
+  cannot import these packages. The public verification API accepts no signing secrets.
 - `keygen` writes the private key with mode `0600` and refuses to print it or
   overwrite an existing key without `-force`.
 - Golden test vectors embed only public keys, canonical payloads, and
@@ -86,6 +87,25 @@ The isolation is a property you can verify, not a promise:
   private-key headers, `*-private.key` names) and enforces an **archive
   allowlist** (`ci-recipes grantseal check-archive-allowlist`) so only the intended files
   ship and a key cannot be included by accident.
+
+## Experimental post-quantum transition
+
+Version 1.4.0 keeps default verification on Ed25519 v2. New deployments can
+evaluate ML-DSA-65 under an explicit policy. Hybrid verification requires
+both components of one composite. Trust settings come from the application
+or an authenticated update, never from a license. Separately protect the
+software updater, key distribution, migration approval ledger and clock.
+The CLI has no way to establish ledger origin or freshness by itself.
+
+A signed historical file alone cannot authorize reissuance. Reconcile current
+entitlements and revocation data independently. Verify the resulting document
+under the target policy. Periodically refresh revocations. Verify the source
+of custom revocation providers, which the application implicitly trusts.
+No suite can protect a modified verifier or teach a disconnected device that
+a key has been compromised. Grantseal claims no certification.
+
+See [post-quantum signatures](docs/enUS/post-quantum.md),
+[key management](docs/enUS/key-management.md) and [migration](docs/enUS/migration.md).
 
 ## Key lifecycle
 
@@ -101,17 +121,17 @@ The isolation is a property you can verify, not a promise:
 ## Offline revocation freshness
 
 Individual licenses are revoked with a **signed** revocation list
-(`license-tool revoke-list`), verified client-side against the same key ring. In
+(`license-tool revoke-list`), verified client-side against a trusted key ring. In
 an offline deployment the client only enforces the revocation list it currently
 holds; it cannot learn about newer revocations without a fresh, signed list. To
 tighten freshness, distribute updated revocation lists over a signed OTA channel
 and/or add online revocation checks for high-value assets.
 
-A verified v2 list passes through four distinct layers, in this order:
+V2 list key windows use verification time. V3 list key windows use signed
+issuance time. Both use schema 2 claims and enforce the following layers.
 
-1. **Signature authenticity** — Ed25519 over the revocation signing domain plus
-   canonical-bytes equality; a bad signature/key is rejected before anything
-   else.
+1. **Signature authenticity** — verify the suite against the trusted list key and the
+   revocation signing domain. Check canonical bytes before installing the list.
 2. **Static structural invariants** (`validateRevocationV2Static`) — enforced
    **unconditionally**, regardless of freshness: `schema_version == 2`, non-empty
    `list_id`, `sequence > 0`, non-zero `issued_at`, non-nil `expires_at`, and

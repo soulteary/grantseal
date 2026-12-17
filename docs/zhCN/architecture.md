@@ -9,23 +9,9 @@
 
 ## 信任边界
 
-grantseal 清晰地划分为**签发端**（持有私钥）与**客户端**（只持有公钥）。借助 Go 的
-`internal/` 机制，签发端包无法被客户端 import，因此私钥逻辑绝不会链接进客户端二进制。
-
-```
-                 签发端机器（受信）                      |        客户端 / 客户（不受信）
-                                                        |
-  cmd/license-tool  ──调用──▶  internal/issuer          |   应用 ──import──▶ pkg/license
-      keygen                     私钥（0600）           |                     KeyRing（仅公钥）
-      issue        ──签名──▶     Ed25519 签名           |                     Verifier / Validator
-      revoke-list                规范化 payload         |                     Manager（文件 I/O、缓存）
-                                     │                   |                         │
-                                     ▼                   |                         ▼
-                              customer.lic  ──────经任意通道分发──────▶  验签 + 策略校验
-                              revoked.json                                （fail-closed，稳定错误码）
-                                                        |
-  信任边界：私钥绝不跨越此线。跨越的只有签名产物（授权、撤销列表）与公钥。
-```
+签发端在受信机器上管理私钥并审批订单。`internal/issuer` 负责签发流程，
+`internal/suite` 封装标准库签名算法及其复合编码。应用通过 `pkg/license` 使用公钥验签。
+验证器从可信更新渠道取得公钥和本地策略。许可证和撤销列表可以经不受信的介质传输。
 
 关键属性：
 
@@ -42,21 +28,23 @@ grantseal 清晰地划分为**签发端**（持有私钥）与**客户端**（�
 > [`protocol-v2.md`](./protocol-v2.md)。本节为摘要；当本节与 `protocol-v2.md`
 > 不一致时，以 `protocol-v2.md`（及 golden 测试）为准。
 
-磁盘上的许可是一段 JSON `Envelope`：
+v1.4.0 增加可选的 [v3 信封](protocol-v3.md)。签名绑定协议、用途、算法、
+密钥标识和完整的 schema 2 规范化业务载荷。混合方案只含一个完整复合签名，
+两个组件必须同时验证成功。客户端先固定[接受策略](compatibility.md)。
+
+默认的 v2 许可使用以下 JSON `Envelope`。
 
 ```json
 {
   "algorithm": "Ed25519",
   "key_id": "k1",
   "payload": "<Base64URL(规范化 payload 字节)>",
-  "signature": "<Base64URL(对 payload 字节的 Ed25519 签名)>"
+  "signature": "<Base64URL(对 v2 签名域及 payload 字节的 Ed25519 签名)>"
 }
 ```
 
-- `payload` 是 `Payload` 的**规范化**（确定性、键排序）JSON，被**逐字**做 Base64URL
-  编码。客户端针对 `payload` 中携带的确切字节验签——不会重新序列化 payload——因此签发端
-  与客户端之间不存在规范化不一致的空隙。
-- `signature` 是对上述 payload 字节的 Ed25519 签名的 Base64URL 编码。
+- `payload` 承载排序后的规范化 JSON。验证器针对收到的字节验签，并比对解码后重新规范化的字节。
+- `signature` 是 Ed25519 对 v2 许可签名域及规范化载荷的签名。
 - `payload` 与 `signature` 都仅按 **URL-safe Base64** 解析；含 `+`/`/` 的标准字母表
   Base64 会被拒绝。
 - `ParseEnvelope` 强制 64 KiB 大小上限、使用 `DisallowUnknownFields`、拒绝尾随数据，
@@ -81,26 +69,11 @@ key_id, revoked_license_ids}`。其当前 `schema_version` 为 `2`
 
 ## 验证顺序
 
-`Manager.LoadAndValidate`（及底层的 `Verifier` + 校验器）以固定、出于安全考量的顺序
-执行：
-
-1. 读取许可文件（`> 64 KiB` 直接拒绝）。
-2. 解析信封（`DisallowUnknownFields`、拒绝尾随数据）。
-3. 校验算法为 `Ed25519`。
-4. 在 `KeyRing` 中解析 `key_id`（须启用、未撤销、在有效期窗口内）。
-5. 对规范化 payload 字节验证 Ed25519 签名。
-6. 校验 payload 的 `key_id` 与信封 `key_id` 一致、schema 版本为 `2`
-   （`LicenseSchemaVersion`）。
-7. **防回拨状态只在此处（即签名被证明为真之后）加载、校验并保存。** 这一顺序是刻意
-   设计的：如果不受信输入能在验签之前加载/改动受信时间高水位线，伪造文件就可能污染回拨
-   状态（例如把高水位线推前以逼出误报的 `LICENSE_CLOCK_ROLLBACK`，或将其重置）。先验签
-   意味着只有真实许可才会触碰受信时间状态。
-8. 枚举白名单 + `license_type` 时间语义。
-9. 撤销检查。
-10. 时间校验（`not_before` / 到期 / 宽限）。
-11. 设备绑定。
-12. 产品 / 版本约束。
-13. 返回**只读** `ValidationResult`。
+1. `Manager.LoadAndValidate` 读取不超过 64 KiB 的文件，获取受信时间，默认要求传入产品标识。
+2. 严格解析信封，按可信策略和密钥限定协议、用途及算法，拒绝未启用或已撤销的密钥。
+3. 验证签名，核对载荷、密钥标识、签发时间窗口、规范化编码和业务 schema。
+4. 检查字段约束、签发时间、撤销、产品、生效时间、版本和设备，再判断到期与宽限。
+5. 仅当试用或订阅许可通过上述检查且已配置防回拨存储时，检查并更新受信时间状态。最后返回只读结果。
 
 回拨状态文件损坏时，按 `license_type` fail-closed：`trial`/`subscription` 直接拒绝
 （`LICENSE_STATE_INTEGRITY_FAILURE`），且损坏状态**绝不会被静默重置**。与时间无关的
@@ -110,12 +83,12 @@ key_id, revoked_license_ids}`。其当前 `schema_version` 为 `2`
 
 ## 撤销与离线新鲜度
 
-- 撤销列表的认证方式与许可完全一致：规范化字节、Ed25519 签名，客户端针对同一
-  `KeyRing` 验证。其签名体内的 `key_id` 必须与信封 `key_id` 一致，schema 必须为 `2`
-  （`RevocationSchemaVersion`），条目数受 `MaxRevokedIDs` 限制。
-- v2 列表在签名体内携带 `list_id`、单调递增的 `sequence`、`issued_at` 与 `expires_at`。
+- 撤销列表独立验签，可使用单独的公钥环。v2 使用验证时间检查密钥窗口，v3 使用签名体内的签发时间。
+  `LoadRevocationListWithSignaturePolicy` 同时执行撤销与签名策略。自定义 `RevocationProvider` 由调用方保证可信。
+  载荷与信封中的密钥标识必须一致，条目数受 `MaxRevokedIDs` 限制。
+- 两种协议的 schema 2 列表在签名体内携带 `list_id`、单调递增的 `sequence`、`issued_at` 与 `expires_at`。
   四个相互独立的属性按顺序分别强制：
-  1. **签名真实性** —— 列表确实来自签发方（对撤销签名域 + 规范化字节做 Ed25519 签名）。
+  1. **签名真实性** —— 列表确实来自签发方（在专用撤销签名域下按约定算法验签）。
   2. **静态结构约束** —— 由 `validateRevocationV2Static` 在认证之后、任何时间相关检查
      之前**无条件**强制，且不受 `WithoutFreshness` 放宽：`schema_version == 2`、`list_id`
      非空、`sequence > 0`、`issued_at` 非零、`expires_at` 非 nil、`expires_at` 严格晚于

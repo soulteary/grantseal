@@ -11,7 +11,7 @@ version for the module; a bump of any surface below is reflected there.
 
 ## Version policy (pre-1.0 vs post-1.0) · 版本政策
 
-- **This project is released as `v1.0.0`** — the point at which its four
+- **The project reached stability at `v1.0.0`** — the point at which its four
   surfaces are declared stable. From `1.0.0` onward the SemVer rules below are
   binding: any breaking change to a surface requires a **MAJOR** version bump
   and a migration note here and in `CHANGELOG.md`.
@@ -37,7 +37,7 @@ version for the module; a bump of any surface below is reflected there.
 
 - Field: `schema_version` inside the signed payload; also the revocation-list
   schema and the anti-rollback state format.
-- **Current:** license payload `schema_version = 2` (signed under the
+- **Default protocol v2:** license payload `schema_version = 2` (signed under the
   domain-separation prefix `grantseal/license/v2\x00`); revocation list **v2**
   with domain-separation prefix `grantseal/revocation/v2\x00`.
 - Rules (forward-looking, in force from `1.0.0`) · 规则（自 `1.0.0` 起生效）:
@@ -65,6 +65,22 @@ version for the module; a bump of any surface below is reflected there.
     schema field, not a genuine v0.1.0 artifact.) Either way the outcome is
     fail-closed; licenses must be re-issued as v2. See `CHANGELOG.md` for the
     migration note.
+
+### Signature protocols · 签名协议
+
+Software v1.4.0 adds experimental [wire protocol v3](docs/enUS/protocol-v3.md)
+as an explicit option. Both protocols carry schema 2 claims. Existing defaults
+and frozen v2 encodings stay in place. V3 requires typed keys and a compatible
+client policy for both licenses and revocation lists. Old clients cannot read v3.
+See [supported combinations](docs/enUS/compatibility.md) and [migration](docs/enUS/migration.md).
+Revocation key windows use verification time in v2 and signed issuance time in v3.
+Applications must authenticate and refresh any custom revocation provider.
+
+软件 v1.4.0 显式增加实验性 [v3 签名协议](docs/zhCN/protocol-v3.md)。两种协议都沿用
+schema 2 业务载荷。v2 编码和默认行为保持不变，旧客户端无法读取 v3。
+许可和撤销列表使用 v3 时都需要带算法标识的密钥及兼容的客户端策略。
+v2 撤销密钥窗口以验证时间为准，v3 以签名体内的签发时间为准。
+应用须保证自定义撤销提供方可信且及时更新。参阅[兼容矩阵](docs/zhCN/compatibility.md)和[迁移指南](docs/zhCN/migration.md)。
 
 ### 1.1 Device-binding fingerprint scheme (Scheme A) · 设备指纹格式
 
@@ -112,8 +128,7 @@ version for the module; a bump of any surface below is reflected there.
   - Adding a Go-identifier **alias** for an existing wire code is *not* a new
     code and *not* a breaking change: e.g. `CodeFeatureDenied` is a Go alias that
     resolves to the same wire string as `CodeFeatureUnavailable`
-    (`LICENSE_FEATURE_UNAVAILABLE`). There are **31** distinct wire codes
-    (`LICENSE_OK` plus 30 failure codes).
+    (`LICENSE_FEATURE_UNAVAILABLE`). See [the code registry](pkg/license/errors.go).
 
 ## 3. CLI · 命令行
 
@@ -146,7 +161,7 @@ See [the delivery guide](./docs/enUS/delivery.md).
 `-json` 为可选参数，默认标准输出保持原格式。未对应授权错误码的命令行错误使用
 `CLI_USAGE` 或 `CLI_ERROR`。签发配置错误统一返回 2，早期版本对部分配置错误返回 1。
 授权验证拒绝仍返回 1。设备申请文件独立使用 v1，批量清单仅用于签发端，
-已签名授权和撤销列表继续使用 v2。详见[交付指南](./docs/zhCN/delivery.md)。
+已签名授权和撤销列表默认继续使用 v2。详见[交付指南](./docs/zhCN/delivery.md)。
 
 ## 4. Go API · Go 接口
 

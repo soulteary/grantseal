@@ -11,6 +11,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### v1.4.0 · Experimental post-quantum signatures
+
+[Release notes draft](docs/enUS/release-notes-v1.4.0.md) · [发布说明草案](docs/zhCN/release-notes-v1.4.0.md)
+
+- Add an opt-in protocol v3 envelope for licenses and revocation lists using
+  ML-DSA-44, ML-DSA-65, ML-DSA-87 or RFC 10073 ML-DSA-65 + Ed25519.
+  Default Ed25519 issuance and verification, the frozen v2 wire format and
+  schema 2 business payloads remain unchanged.
+- Add `algorithms`, explicit signature policies, typed public keys, per-suite
+  retirement times and `migrate` with independent approval and a dry run.
+  Add `LICENSE_SIGNATURE_POLICY` and `LICENSE_MIGRATION_DENIED`.
+- Test the [documented examples](docs/enUS/post-quantum.md) and
+  [migration workflow](docs/enUS/migration.md) in both languages.
+
+v1.4.0 新增可选的后量子与混合签名，许可和撤销列表均可使用 v3 信封。
+默认仍采用 Ed25519 v2，业务载荷保持 schema 2。新增算法清单、验签策略、
+带算法标识的公钥、退役时间及带独立审批的迁移与预检。参阅[算法选择](docs/zhCN/post-quantum.md)
+与[存量迁移](docs/zhCN/migration.md)。
+
 ## [1.3.0] - 2026-12-17
 
 ### Fixed
