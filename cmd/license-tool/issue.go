@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/ed25519"
 	"flag"
 	"fmt"
 	"io"
@@ -50,35 +49,36 @@ func cmdIssue(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	var flags issueFlags
 	flags.register(fs)
+	asJSON := fs.Bool("json", false, "print the signed document, or a summary with -out")
 	keyPath := fs.String("key", "", "path to the private key file (required)")
 	out := fs.String("out", "", "output license file path (default stdout)")
 	force := fs.Bool("force", false, "overwrite existing output file")
 	if err := parseFlags(fs, args); err != nil {
-		return err
+		return commandError(stdout, *asJSON, err)
 	}
-	if fs.NArg() != 0 {
-		return usageErrorf("issue: unexpected positional argument")
+	if fs.NArg() != 0 || flags.config == "" || *keyPath == "" {
+		return commandError(stdout, *asJSON, usageErrorf("issue: -config and -key are required with no positional arguments"))
 	}
-	if flags.config == "" || *keyPath == "" {
-		return usageErrorf("issue: -config and -key are required")
-	}
-	keyID, req, err := loadIssueRequest(flags.config, flags.override, flags.request)
+	keyID, req, err := loadIssueRequest(flags.config, flags.override, flags.request, *flags.algorithm)
 	if err != nil {
-		return err
+		return commandError(stdout, *asJSON, err)
 	}
-	signer, err := loadIssueSigner(keyID, *keyPath)
+	signer, err := issuer.LoadDocumentSigner(*flags.algorithm, keyID, *keyPath)
 	if err != nil {
-		return err
+		return commandError(stdout, *asJSON, err)
 	}
 	data, err := signIssueRequest(signer, req)
 	if err != nil {
-		return err
+		return commandError(stdout, *asJSON, err)
 	}
 	if *out == "" {
 		return writeLine(stdout, string(data))
 	}
 	if err := writeFileNoClobber(*out, data, 0o644, *force); err != nil {
-		return err
+		return commandError(stdout, *asJSON, err)
+	}
+	if *asJSON {
+		return writeSignedSummary(stdout, "issued", *out, keyID, *flags.algorithm)
 	}
 	fprintf(stderr, "issued license -> %s\n", *out)
 	return nil
@@ -86,9 +86,11 @@ func cmdIssue(args []string, stdout, stderr io.Writer) error {
 
 type issueFlags struct {
 	config, override, request string
+	algorithm                 *license.Algorithm
 }
 
 func (f *issueFlags) register(fs *flag.FlagSet) {
+	f.algorithm = algorithmFlag(fs)
 	fs.StringVar(&f.config, "config", "", "path to issue-config.json (required)")
 	fs.StringVar(&f.override, "covered-max-version", "", "override version_constraint.covered_max_version (highest version still covered after maintenance lapses)")
 	fs.StringVar(&f.request, "request", "", "bind to a device request file")
@@ -96,7 +98,7 @@ func (f *issueFlags) register(fs *flag.FlagSet) {
 
 // loadIssueRequest is shared by lint, issue and batch. Check the complete
 // configuration (including overrides and the device request) before key I/O.
-func loadIssueRequest(configPath, override, requestPath string) (string, issuer.IssueRequest, error) {
+func loadIssueRequest(configPath, override, requestPath string, algorithm license.Algorithm) (string, issuer.IssueRequest, error) {
 	data, err := readFileBounded(configPath, "config", license.MaxLicenseFileSize)
 	if err != nil {
 		return "", issuer.IssueRequest{}, fmt.Errorf("issue: %w", err)
@@ -119,7 +121,7 @@ func loadIssueRequest(configPath, override, requestPath string) (string, issuer.
 	// the encoded timestamp length stable across both size checks.
 	issuedAt := timeNow()
 	req.IssuedAt = &issuedAt
-	if err := validateIssueRequest(cfg.KeyID, req); err != nil {
+	if err := validateIssueRequest(cfg.KeyID, req, algorithm); err != nil {
 		return "", issuer.IssueRequest{}, err
 	}
 	return cfg.KeyID, req, nil
@@ -127,7 +129,7 @@ func loadIssueRequest(configPath, override, requestPath string) (string, issuer.
 
 // validateIssueRequest checks a local copy. Fixed-width stand-ins match the
 // generated IDs so lint can check the encoded file size without a key or RNG.
-func validateIssueRequest(keyID string, req issuer.IssueRequest) error {
+func validateIssueRequest(keyID string, req issuer.IssueRequest, algorithm license.Algorithm) error {
 	if strings.TrimSpace(keyID) == "" {
 		return usageErrorf("issue: config.key_id is required")
 	}
@@ -145,44 +147,18 @@ func validateIssueRequest(keyID string, req issuer.IssueRequest) error {
 		return err
 	}
 	p.KeyID = keyID
-	if err := issuer.ValidateForIssue(p); err != nil {
+	if err := issuer.CheckLicenseSize(p, algorithm); err != nil {
 		return &usageError{msg: "issue: invalid config", err: err}
 	}
-	canonical, err := license.CanonicalBytes(p)
-	if err != nil {
-		return &usageError{msg: "issue: invalid config", err: err}
-	}
-	preview := license.NewEnvelope(license.AlgorithmEd25519, keyID, canonical, make([]byte, ed25519.SignatureSize))
-	_, err = marshalIssuedLicense(preview)
-	return err
+	return nil
 }
 
-func loadIssueSigner(keyID, keyPath string) (*issuer.Signer, error) {
-	priv, err := issuer.LoadPrivateKey(keyPath)
+func signIssueRequest(signer *issuer.DocumentSigner, req issuer.IssueRequest) ([]byte, error) {
+	p, err := issuer.BuildPayload(req)
 	if err != nil {
 		return nil, err
 	}
-	return issuer.NewSigner(keyID, priv)
-}
-
-func signIssueRequest(signer *issuer.Signer, req issuer.IssueRequest) ([]byte, error) {
-	env, err := issuer.Issue(signer, req)
-	if err != nil {
-		return nil, err
-	}
-	return marshalIssuedLicense(env)
-}
-
-func marshalIssuedLicense(env *license.Envelope) ([]byte, error) {
-	data, err := env.MarshalJSONIndent()
-	if err != nil {
-		return nil, err
-	}
-	// Include the final newline when the CLI writes to stdout.
-	if len(data)+1 > license.MaxLicenseFileSize {
-		return nil, &usageError{msg: "issue: encoded license exceeds maximum file size", err: license.ErrFileTooLarge}
-	}
-	return data, nil
+	return signer.SignLicense(p)
 }
 
 func (c issueConfig) toRequest() (issuer.IssueRequest, error) {

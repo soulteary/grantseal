@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/soulteary/grantseal/internal/issuer"
 	"github.com/soulteary/grantseal/pkg/license"
 )
 
@@ -118,14 +119,14 @@ func TestLintFlagsAndIO(t *testing.T) {
 
 func TestIssueReusesPreflightTimeAndGeneratesIDs(t *testing.T) {
 	dir, priv, _ := newTestKeyPair(t, "k1")
-	keyID, req, err := loadIssueRequest(writeIssueConfig(t, dir, "k1"), "", "")
+	keyID, req, err := loadIssueRequest(writeIssueConfig(t, dir, "k1"), "", "", license.AlgorithmEd25519)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if req.IssuedAt == nil || req.LicenseID != "" || req.SerialNumber != "" {
 		t.Fatal("preflight must fix the time but leave generated IDs to the issuer")
 	}
-	signer, err := loadIssueSigner(keyID, priv)
+	signer, err := issuer.LoadDocumentSigner(license.AlgorithmEd25519, keyID, priv)
 	if err != nil {
 		t.Fatal(err)
 	}

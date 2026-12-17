@@ -1,8 +1,7 @@
 package main
 
 import (
-	"crypto/ed25519"
-	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -10,8 +9,8 @@ import (
 )
 
 // keyringFileEntry is one key in a -keyring JSON file. It mirrors the fields of
-// license.KeyEntry that make sense on disk: the public key is a Base64URL
-// string (never a private key), enabled/revoked are lifecycle kill switches,
+// license.KeyEntry that make sense on disk: public_key holds the distribution string
+// (legacy Base64URL or a tagged v3 public key), enabled/revoked are lifecycle kill switches,
 // and not_before/not_after bound the issuance window (RFC3339, optional).
 //
 // enabled defaults to true when omitted so a minimal `{"key_id","public_key"}`
@@ -93,19 +92,17 @@ func parsePubkeyValue(v string) (pubkeySpec, error) {
 // a usage error so an ambiguous ring can never silently shadow a key.
 func buildVerifyKeyRing(pubkeys []string, keyringPath, defaultKeyID string) (*license.KeyRing, error) {
 	ring := license.NewKeyRing()
-	seen := make(map[string]struct{})
-
-	addEntry := func(e license.KeyEntry) error {
-		if _, dup := seen[e.KeyID]; dup {
-			return usageErrorf("verify: duplicate key_id %q in keyring input", e.KeyID)
+	if keyringPath != "" {
+		loaded, err := loadKeyringFile(keyringPath)
+		if err != nil {
+			return nil, err
 		}
-		if err := ring.Add(e); err != nil {
-			return err
-		}
-		seen[e.KeyID] = struct{}{}
-		return nil
+		ring = loaded
 	}
-
+	seen := make(map[string]bool)
+	for _, keyID := range ring.KeyIDs() {
+		seen[keyID] = true
+	}
 	for _, raw := range pubkeys {
 		spec, err := parsePubkeyValue(raw)
 		if err != nil {
@@ -122,38 +119,48 @@ func buildVerifyKeyRing(pubkeys []string, keyringPath, defaultKeyID string) (*li
 				return nil, usageErrorf("verify: cannot derive key_id for -pubkey %q (pass keyID=path or -key-id)", spec.path)
 			}
 		}
-		pub, err := decodePublicKeyBase64(pubB64)
-		if err != nil {
+		if seen[kid] {
+			return nil, usageErrorf("verify: duplicate key_id %q in keyring input", kid)
+		}
+		if err := ring.AddEncodedKey(license.KeyEntry{KeyID: kid, Enabled: true}, pubB64); err != nil {
 			return nil, err
 		}
-		if err := addEntry(license.KeyEntry{KeyID: kid, PublicKey: pub, Enabled: true}); err != nil {
-			return nil, err
-		}
+		seen[kid] = true
 	}
-
-	if keyringPath != "" {
-		entries, err := loadKeyringFile(keyringPath)
-		if err != nil {
-			return nil, err
-		}
-		for _, e := range entries {
-			if err := addEntry(e); err != nil {
-				return nil, err
-			}
-		}
-	}
-
-	if len(ring.KeyIDs()) == 0 {
+	if len(seen) == 0 {
 		return nil, usageErrorf("verify: no verification keys provided (-pubkey and/or -keyring)")
 	}
 	return ring, nil
 }
 
-// loadKeyringFile reads and decodes a -keyring JSON file into KeyEntry values,
-// validating each entry (non-empty key_id, decodable Base64URL public key,
+// encoding/json matches struct fields case-insensitively and silently
+// accepts nulls. In a keyring, either can accidentally undo a kill switch.
+// Require exact key names and explicit values when a field is present.
+func checkKeyringFields(data []byte) error {
+	var root map[string][]map[string]json.RawMessage
+	if err := json.Unmarshal(data, &root); err != nil || len(root) != 1 || root["keys"] == nil {
+		return license.ErrMalformed
+	}
+	for _, fields := range root["keys"] {
+		for name, raw := range fields {
+			switch name {
+			case "key_id", "public_key", "enabled", "revoked", "not_before", "not_after":
+				if string(raw) == "null" {
+					return license.ErrMalformed
+				}
+			default:
+				return license.ErrMalformed
+			}
+		}
+	}
+	return nil
+}
+
+// loadKeyringFile assembles a public-only ring from JSON, validating each
+// entry (non-empty key_id, encoded verification key,
 // RFC3339 windows). It uses the same bounded, strict-JSON reader as the rest of
 // the CLI so an oversized or malformed keyring is rejected before use.
-func loadKeyringFile(path string) ([]license.KeyEntry, error) {
+func loadKeyringFile(path string) (*license.KeyRing, error) {
 	data, err := readFileBounded(path, "keyring", license.MaxLicenseFileSize)
 	if err != nil {
 		return nil, fmt.Errorf("verify: %w", err)
@@ -165,15 +172,19 @@ func loadKeyringFile(path string) ([]license.KeyEntry, error) {
 	if len(kf.Keys) == 0 {
 		return nil, usageErrorf("verify: keyring %q contains no keys", path)
 	}
-	out := make([]license.KeyEntry, 0, len(kf.Keys))
+	if err := checkKeyringFields(data); err != nil {
+		return nil, &usageError{msg: "verify: invalid keyring field", err: err}
+	}
+	ring := license.NewKeyRing()
+	seen := make(map[string]bool)
 	for i, fe := range kf.Keys {
 		if fe.KeyID == "" {
 			return nil, usageErrorf("verify: keyring entry %d has an empty key_id", i)
 		}
-		pub, derr := decodePublicKeyBase64(fe.PublicKey)
-		if derr != nil {
-			return nil, fmt.Errorf("verify: keyring key %q: %w", fe.KeyID, derr)
+		if seen[fe.KeyID] {
+			return nil, usageErrorf("verify: duplicate key_id %q in keyring input", fe.KeyID)
 		}
+		seen[fe.KeyID] = true
 		nb, derr := parseOptTime(fe.NotBefore)
 		if derr != nil {
 			return nil, &usageError{msg: fmt.Sprintf("verify: keyring key %q not_before", fe.KeyID), err: derr}
@@ -186,16 +197,18 @@ func loadKeyringFile(path string) ([]license.KeyEntry, error) {
 		if fe.Enabled != nil {
 			enabled = *fe.Enabled
 		}
-		out = append(out, license.KeyEntry{
+		entry := license.KeyEntry{
 			KeyID:     fe.KeyID,
-			PublicKey: pub,
 			Enabled:   enabled,
 			Revoked:   fe.Revoked,
 			NotBefore: nb,
 			NotAfter:  na,
-		})
+		}
+		if err := ring.AddEncodedKey(entry, normalizePublicKey(fe.PublicKey)); err != nil {
+			return nil, fmt.Errorf("verify: keyring key %q: %w", fe.KeyID, err)
+		}
 	}
-	return out, nil
+	return ring, nil
 }
 
 // verifyRevocationKeyRing builds the key ring used to authenticate a revocation
@@ -206,35 +219,5 @@ func verifyRevocationKeyRing(licenseRing *license.KeyRing, revocationKeyringPath
 	if revocationKeyringPath == "" {
 		return licenseRing, nil
 	}
-	entries, err := loadKeyringFile(revocationKeyringPath)
-	if err != nil {
-		return nil, err
-	}
-	ring := license.NewKeyRing()
-	seen := make(map[string]struct{})
-	for _, e := range entries {
-		if _, dup := seen[e.KeyID]; dup {
-			return nil, usageErrorf("verify: duplicate key_id %q in revocation keyring", e.KeyID)
-		}
-		if aerr := ring.Add(e); aerr != nil {
-			return nil, aerr
-		}
-		seen[e.KeyID] = struct{}{}
-	}
-	return ring, nil
-}
-
-// decodePublicKeyBase64 strictly decodes a Base64URL-encoded Ed25519 public key
-// and validates its length. It mirrors KeyRing.AddPublicKeyBase64's strict
-// URL-alphabet decoding but returns the raw key so callers can build a
-// KeyEntry with additional lifecycle fields (revoked/window).
-func decodePublicKeyBase64(encoded string) (ed25519.PublicKey, error) {
-	b, err := base64.URLEncoding.DecodeString(strings.TrimSpace(encoded))
-	if err != nil {
-		return nil, fmt.Errorf("invalid base64 public key: %w", err)
-	}
-	if len(b) != ed25519.PublicKeySize {
-		return nil, fmt.Errorf("invalid ed25519 public key size (%d bytes)", len(b))
-	}
-	return ed25519.PublicKey(b), nil
+	return loadKeyringFile(revocationKeyringPath)
 }

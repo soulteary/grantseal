@@ -25,6 +25,7 @@ func cmdDiff(args []string, stdout, stderr io.Writer) error {
 	newPath := fs.String("new", "", "new license file (required)")
 	pub := fs.String("pubkey", "", "public key file for the original license (required)")
 	newPub := fs.String("new-pubkey", "", "public key file for the new license (defaults to -pubkey)")
+	mode := policyFlag(fs, license.LegacyCompatible)
 	jsonOut := fs.Bool("json", false, "emit changed payload fields as JSON")
 	if err := parseFlags(fs, args); err != nil {
 		return commandError(stdout, *jsonOut, err)
@@ -35,7 +36,11 @@ func cmdDiff(args []string, stdout, stderr io.Writer) error {
 	if *newPub == "" {
 		*newPub = *pub
 	}
-	changes, err := compareLicenses(*oldPath, *newPath, *pub, *newPub)
+	policy, err := parsePolicy(*mode)
+	if err != nil {
+		return commandError(stdout, *jsonOut, err)
+	}
+	changes, err := compareLicenses(*oldPath, *newPath, *pub, *newPub, policy)
 	if err != nil {
 		return commandError(stdout, *jsonOut, err)
 	}
@@ -54,12 +59,12 @@ func cmdDiff(args []string, stdout, stderr io.Writer) error {
 	return writeString(stdout, buf.String())
 }
 
-func compareLicenses(oldPath, newPath, pub, newPub string) ([]licenseChange, error) {
-	old, err := verifiedFields(oldPath, pub)
+func compareLicenses(oldPath, newPath, pub, newPub string, policy license.SignaturePolicy) ([]licenseChange, error) {
+	old, err := verifiedFields(oldPath, pub, policy)
 	if err != nil {
 		return nil, fmt.Errorf("diff: old license: %w", err)
 	}
-	current, err := verifiedFields(newPath, newPub)
+	current, err := verifiedFields(newPath, newPub, policy)
 	if err != nil {
 		return nil, fmt.Errorf("diff: new license: %w", err)
 	}
@@ -84,8 +89,8 @@ func compareLicenses(oldPath, newPath, pub, newPub string) ([]licenseChange, err
 
 // Compare the canonical field values directly, retaining integer precision
 // and the exact array order that was signed.
-func verifiedFields(path, pub string) (map[string]json.RawMessage, error) {
-	v, err := readVerifiedLicense(path, pub, "")
+func verifiedFields(path, pub string, policy license.SignaturePolicy) (map[string]json.RawMessage, error) {
+	v, info, err := readVerifiedDocument(path, pub, "", policy)
 	if err != nil {
 		return nil, err
 	}
@@ -96,5 +101,8 @@ func verifiedFields(path, pub string) (map[string]json.RawMessage, error) {
 	if err := json.Unmarshal(v.Canonical, &fields); err != nil {
 		return nil, err
 	}
+	// Include the authenticated envelope as well as the unchanged v2 claims.
+	fields["protocol_version"] = json.RawMessage(fmt.Sprintf("%d", info.ProtocolVersion))
+	fields["algorithm"] = json.RawMessage(fmt.Sprintf("%q", info.Algorithm))
 	return fields, nil
 }

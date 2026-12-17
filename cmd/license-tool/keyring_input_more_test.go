@@ -165,9 +165,18 @@ func TestVerifyRevocationKeyRingDuplicate(t *testing.T) {
 	}
 }
 
-// decodePublicKeyBase64 rejects non-base64 and wrong-length inputs, and accepts
+// The keyring loader rejects non-base64 and wrong-length inputs, and accepts
 // a valid Ed25519 public key.
 func TestDecodePublicKeyBase64(t *testing.T) {
+	decodePublicKeyBase64 := func(value string) (ed25519.PublicKey, error) {
+		path := writeKeyring(t, t.TempDir(), map[string]any{"key_id": "k1", "public_key": value})
+		ring, err := loadKeyringFile(path)
+		if err != nil {
+			return nil, err
+		}
+		entry, err := ring.LookupPublicKey("k1")
+		return entry.PublicKey, err
+	}
 	if _, err := decodePublicKeyBase64("###"); err == nil {
 		t.Fatal("expected an error for non-base64 input")
 	}

@@ -130,3 +130,14 @@ func TestBindDeviceRequestErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestJSONOutput(t *testing.T) {
+	var out bytes.Buffer
+	args := []string{"-product", "app", "-namespace", "app", "-out", filepath.Join(t.TempDir(), "app.request"), "-json"}
+	if err := runRequest(args, &out, io.Discard, collectTestRequest); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"status":"unsigned"`) || strings.Contains(out.String(), "fingerprint") {
+		t.Fatal("expected unsigned request summary without device identifier")
+	}
+}
