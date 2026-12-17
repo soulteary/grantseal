@@ -9,11 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## Unreleased
+## [1.4.0] - 2026-12-17
 
-### v1.4.0 · Experimental post-quantum signatures
+### Experimental post-quantum signatures
 
-[Release notes draft](docs/enUS/release-notes-v1.4.0.md) · [发布说明草案](docs/zhCN/release-notes-v1.4.0.md)
+[Release notes](docs/enUS/release-notes-v1.4.0.md) · [发布说明](docs/zhCN/release-notes-v1.4.0.md)
 
 - Add an opt-in protocol v3 envelope for licenses and revocation lists using
   ML-DSA-44, ML-DSA-65, ML-DSA-87 or RFC 10073 ML-DSA-65 + Ed25519.
@@ -513,6 +513,7 @@ written in Go 1.26 using **only the standard library**.
   is recorded here (see the 0.9.0 entry, which raises it to `2` and adds
   signing-domain separation).
 
+[1.4.0]: https://github.com/soulteary/grantseal/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/soulteary/grantseal/pull/24
 [1.1.3]: https://github.com/soulteary/grantseal/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/soulteary/grantseal/compare/v1.1.0...v1.1.2

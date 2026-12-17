@@ -6,7 +6,7 @@ Related docs: [README](./README.md) · [architecture](./architecture.md) · [qua
 
 ## Post-quantum benchmarks
 
-On 2026-12-17 we compared main at `e12292b` with `62c0e51` on one Apple M5,
+On 2026-12-17 we compared main at `e12292b` with [`3870925`](https://github.com/soulteary/grantseal/commit/3870925d4d6d8a235fcf098dd3a9984d2d843440) (same source tree as local `62c0e51`) on one Apple M5,
 macOS 26.5.1 (darwin/arm64), Go 1.27.5. The benchmarks ran serially with the
 default GOMAXPROCS of 10. Each benchmark result is the median of five runs for that
 metric. Ranges show the minimum and maximum run averages. AMD64, other ARM64

@@ -1,4 +1,4 @@
-# Grantseal v1.4.0 release notes · Draft
+# Grantseal v1.4.0 release notes
 
 [简体中文](../zhCN/release-notes-v1.4.0.md) · [Changelog](../../CHANGELOG.md)
 
@@ -19,4 +19,4 @@ Deploy compatible clients and new public keys first. Test existing files under `
 
 Budget for larger files. On the [measured workload](performance.md), a 678-byte v2 license became 5,064 bytes with ML-DSA-65. Validate your maximum orders and list sizes on each target. Timing measurements cover Apple M5 ARM64 only. Keep keys, approval records, clocks and offline updates under trusted control. Old clients reject v3 and may continue accepting old files.
 
-This draft makes no certification or independent audit claim. Before promoting v3 to a default in a future v2.0.0 software release, independently review the format and implementation, validate target hardware and rollback procedures, and publish a Go module and legacy-policy migration plan. No retirement date is set.
+This release makes no certification or independent audit claim. Before promoting v3 to a default in a future v2.0.0 software release, independently review the format and implementation, validate target hardware and rollback procedures, and publish a Go module and legacy-policy migration plan. No retirement date is set.

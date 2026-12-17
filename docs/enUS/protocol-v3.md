@@ -2,7 +2,7 @@
 
 [中文](../zhCN/protocol-v3.md) · [Frozen v2](protocol-v2.md) · [Test vectors](../../pkg/license/testdata/v3/) · [Client policies](compatibility.md)
 
-**Experimental in the proposed software release v1.4.0.** This document fixes the bytes for the current profile. The outer protocol identifies the signature construction. The inner `schema_version` identifies the business record. A software version, an envelope version and a claims schema are independent numbers.
+**Experimental and opt-in in Grantseal v1.4.0.** This document fixes the bytes for the current profile. The outer protocol identifies the signature construction. The inner `schema_version` identifies the business record. A software version, an envelope version and a claims schema are independent numbers.
 
 ## Grammar
 

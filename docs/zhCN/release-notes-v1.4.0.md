@@ -1,4 +1,4 @@
-# Grantseal v1.4.0 发布说明草案
+# Grantseal v1.4.0 发布说明
 
 [English](../enUS/release-notes-v1.4.0.md) · [变更记录](../../CHANGELOG.md)
 
