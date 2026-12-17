@@ -200,10 +200,9 @@ docker run --rm --user "$(id -u):$(id -g)" \
 
 ## Verify a release (supply chain)
 
-Releases are signed and attested. The release pipeline builds artifacts,
-verifies the exact bytes (archive/image allowlist, checksums, SBOM, binary smoke
-test), then publishes — the GitHub Release is promoted from a draft only after
-verification passes, and tags are annotated/signed. Verify what you download:
+Tag-driven releases promote a draft after verification. For releases created
+through the GitHub UI, wait for the [Release workflow](https://github.com/soulteary/grantseal/actions/workflows/release.yml)
+to complete before downloading. Verify the signed checksums and provenance below.
 
 ```bash
 # Keyless signature over checksums.txt (then check your archive's SHA-256).

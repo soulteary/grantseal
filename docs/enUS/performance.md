@@ -7,7 +7,7 @@ Related docs: [README](./README.md) · [architecture](./architecture.md) · [qua
 ## Measurement setup
 
 On 2026-12-17, the [baseline](https://github.com/soulteary/grantseal/commit/928b7b2f7fb4664f1a876dee642592bf40fa5b6c)
-and this branch ran on Apple M5, macOS ARM64 and Go 1.27.4. Each build ran
+and [the updated build](https://github.com/soulteary/grantseal/commit/1f9345469bd33204bcdf14c5046d71ebb5e23f2a) ran on Apple M5, macOS ARM64 and Go 1.27.4. Each build ran
 seven times, alternating which build ran first. The table gives medians per
 metric. Full in-memory validation allocated 24.0% fewer bytes and 23.5%
 fewer objects. Latency varied substantially across runs (105–416 µs before
@@ -36,7 +36,7 @@ hardware collection, file reads and persistent rollback state.
 
 ## Other operations
 
-These independent medians use five runs on the updated branch with default
+These independent medians use five runs on the updated build with default
 parallelism. CPU settings differ from the paired table. The fingerprint
 benchmark uses fixed components and revocation lists are loaded before timing.
 

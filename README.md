@@ -86,7 +86,7 @@ go run ./cmd/license-tool verify -license customer.lic -pubkey ./_keys/k1-public
 Run `go run ./cmd/license-tool lint -json -config examples/issue-config.json`
 to check an order without a private key. See the [delivery guide](./docs/enUS/delivery.md)
 for device requests, batch issuance, renewal, comparisons and edition overrides.
-These commands require a build from this source tree until the next release.
+These commands are available in v1.3.0 and later.
 
 ### Minimal client integration
 
@@ -227,12 +227,11 @@ safety notes) see [`docs/enUS/README.md`](./docs/enUS/README.md#install--docker)
 
 ### Verify a release (supply chain)
 
-Every published release is signed and attested (SBOM + build provenance). The
-release workflow builds artifacts, verifies the exact bytes (archive/image
-allowlist, checksums, SBOM, binary smoke test) and only then publishes; the
-GitHub Release is promoted from a draft after verification passes. Releases are
-tagged with **annotated, signed tags**. You can independently verify what you
-download:
+The release workflow verifies the archives and images, signs the artifacts
+and publishes build provenance. Tag-driven runs promote a draft after
+verification. For a release created in the GitHub UI, wait for the
+[Release workflow](https://github.com/soulteary/grantseal/actions/workflows/release.yml)
+to succeed before downloading assets. Check the signatures and checksums below.
 
 ```bash
 # 0. Download the release assets you want to verify (archive, checksums,
@@ -364,7 +363,7 @@ go run ./cmd/license-tool verify -license customer.lic -pubkey ./_keys/k1-public
 
 运行 `go run ./cmd/license-tool lint -json -config examples/issue-config.json`
 即可在没有私钥的情况下检查订单。[离线交付指南](./docs/zhCN/delivery.md)
-包含设备申请、批量签发、续期、差异对比和自定义套餐示例。新命令发布前请从本分支构建。
+包含设备申请、批量签发、续期、差异对比和自定义套餐示例。新增命令从 v1.3.0 开始提供。
 
 ### 最小客户端集成
 
@@ -497,10 +496,9 @@ docker pull soulteary/grantseal:latest
 
 ### 校验发布产物（供应链）
 
-每个发布产物都经过签名与证明（SBOM + 构建 provenance）。发布流水线先构建产物，
-再对同一批 bytes 做校验（归档/镜像白名单、校验和、SBOM、二进制冒烟测试），全部通过后
-才发布；GitHub Release 会在校验通过后由草稿（draft）晋升为正式发布。发布使用
-**带注释且签名的 tag**。你可以独立校验下载的内容：
+发布流程会校验归档和镜像，对产物签名并生成构建证明。推送标签时，流程在校验通过后
+发布草稿。从 GitHub 网页创建版本时，请等待 [Release 工作流](https://github.com/soulteary/grantseal/actions/workflows/release.yml)
+成功后再下载产物，按下列步骤验证签名和校验和。
 
 ```bash
 # 0. 从发布页下载要校验的产物（归档、checksums、各自的 cosign 签名/证书、SBOM）：

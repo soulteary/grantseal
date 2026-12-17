@@ -8,7 +8,7 @@
 
 2026 年 12 月 17 日在 Apple M5、macOS ARM64、Go 1.27.4 上，对比
 [原始提交](https://github.com/soulteary/grantseal/commit/928b7b2f7fb4664f1a876dee642592bf40fa5b6c)
-和本分支。每个版本各运行七次，逐轮交换先后顺序，表中列出各指标中位数。
+和[新版实现](https://github.com/soulteary/grantseal/commit/1f9345469bd33204bcdf14c5046d71ebb5e23f2a)。每个版本各运行七次，逐轮交换先后顺序，表中列出各指标中位数。
 完整内存校验的单次分配字节数下降约 24.0%，分配次数下降约 23.5%。
 本机延迟波动较大，优化前后完整校验耗时范围分别为 105–416 和 97–823 微秒。
 请在目标设备复测，勿将时间差视为固定收益。
@@ -34,7 +34,7 @@ go test ./pkg/license -run '^$' -bench '^Benchmark(ValidateMemory|VerifySignatur
 
 ## 其他路径
 
-以下是本分支使用默认并行度独立运行五次的中位数。CPU 设置与上表不同。
+以下是新版实现使用默认并行度独立运行五次的中位数。CPU 设置与上表不同。
 指纹基准使用固定组件，撤销列表在计时前载入。
 
 ```bash

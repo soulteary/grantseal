@@ -176,9 +176,9 @@ docker run --rm --user "$(id -u):$(id -g)" \
 
 ## 校验发布产物（供应链）
 
-发布产物均经过签名与证明。发布流水线先构建产物，再对同一批 bytes 做校验（归档/镜像
-白名单、校验和、SBOM、二进制冒烟测试），随后才发布——GitHub Release 在校验通过后由
-草稿晋升为正式发布，tag 为带注释且签名的 tag。可独立校验下载内容：
+推送标签时，流程在校验通过后发布草稿。从 GitHub 网页创建版本时，请等待
+[Release 工作流](https://github.com/soulteary/grantseal/actions/workflows/release.yml)
+成功后再下载产物，按下列步骤验证签名和构建证明。
 
 ```bash
 # 对 checksums.txt 的 keyless 签名（随后核对归档 SHA-256）。

@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-17
+
 ### Fixed
 
 - Repair the quick start, Docker mounts, required version and revocation arguments.
@@ -491,7 +493,8 @@ written in Go 1.26 using **only the standard library**.
   is recorded here (see the 0.9.0 entry, which raises it to `2` and adds
   signing-domain separation).
 
-[Unreleased]: https://github.com/soulteary/grantseal/compare/v1.1.3...HEAD
+[Unreleased]: https://github.com/soulteary/grantseal/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/soulteary/grantseal/compare/v1.1.3...v1.3.0
 [1.1.3]: https://github.com/soulteary/grantseal/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/soulteary/grantseal/compare/v1.1.0...v1.1.2
 [1.1.0]: https://github.com/soulteary/grantseal/compare/v1.0.0...v1.1.0
