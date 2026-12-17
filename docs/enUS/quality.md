@@ -22,8 +22,8 @@ and fails on any diff). Test command:
 
 ## Environment of record
 
-- Commit: `f67115cd81bca3d5630ba1e65163694848d29281`
-- Generated (UTC): `2026-12-17T15:26:57Z`
+- Commit: `8f1951d79e1ec74f2de2cac2f769f3ef65531a2d`
+- Generated (UTC): `2026-12-17T16:37:24Z`
 - Go version: `go1.27.5`
 - OS / arch: `linux/amd64`
 

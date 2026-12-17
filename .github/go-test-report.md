@@ -4,8 +4,8 @@
 
 | Metric | Value |
 | --- | --- |
-| Total | 521 |
-| Passed | 520 |
+| Total | 523 |
+| Passed | 522 |
 | Failed | 0 |
 | Skipped | 1 |
 | Coverage | 96.15% |
@@ -19,4 +19,4 @@
 | internal/issuer | pass | 68 | 0 | 94.19% |
 | internal/suite | pass | 4 | 0 | 95.76% |
 | pkg/fingerprint | pass | 42 | 0 | 97.12% |
-| pkg/license | pass | 266 | 0 | 96.70% |
+| pkg/license | pass | 268 | 0 | 96.70% |
