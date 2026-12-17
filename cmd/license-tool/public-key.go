@@ -1,8 +1,6 @@
 package main
 
 import (
-	"crypto/ed25519"
-	"encoding/base64"
 	"flag"
 	"io"
 
@@ -12,17 +10,21 @@ import (
 func cmdPublicKey(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("public-key", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	keyPath := fs.String("key", "", "path to the Base64URL private key file (required)")
+	algorithm := algorithmFlag(fs)
+	asJSON := fs.Bool("json", false, "print the algorithm and public key as JSON")
+	keyPath := fs.String("key", "", "path to the private key file (required)")
 	if err := parseFlags(fs, args); err != nil {
-		return err
+		return commandError(stdout, *asJSON, err)
 	}
-	if *keyPath == "" {
-		return usageErrorf("public-key: -key is required")
+	if *keyPath == "" || fs.NArg() != 0 {
+		return commandError(stdout, *asJSON, usageErrorf("public-key: expected -key and no positional arguments"))
 	}
-	priv, err := issuer.LoadPrivateKey(*keyPath)
+	signer, err := issuer.LoadDocumentSigner(*algorithm, "derive", *keyPath)
 	if err != nil {
-		return err
+		return commandError(stdout, *asJSON, err)
 	}
-	pub := priv.Public().(ed25519.PublicKey)
-	return writeLine(stdout, base64.URLEncoding.EncodeToString(pub))
+	if *asJSON {
+		return writeJSON(stdout, map[string]any{"algorithm": *algorithm, "public_key": signer.PublicKey()})
+	}
+	return writeLine(stdout, signer.PublicKey())
 }

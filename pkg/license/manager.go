@@ -1,6 +1,7 @@
 package license
 
 import (
+	"io"
 	"os"
 	"sync"
 	"time"
@@ -13,6 +14,7 @@ import (
 // anti-rollback store and revocation provider. It is safe for concurrent use.
 type Manager struct {
 	verifier   *Verifier
+	policy     SignaturePolicy
 	clock      TrustedTimeProvider
 	rollback   *RollbackStore
 	revocation RevocationProvider
@@ -96,6 +98,7 @@ const clockSkewEnvVar = "GRANTSEAL_CLOCK_SKEW"
 func NewManager(ring *KeyRing, opts ...Option) *Manager {
 	m := &Manager{
 		verifier: NewVerifier(ring),
+		policy:   SignaturePolicy{Mode: LegacyOnly},
 		clock:    SystemClock{},
 		skew:     clockSkewDefault(),
 	}
@@ -158,17 +161,22 @@ func (m *Manager) Validate(data []byte, ctx ValidationContext) (ValidationResult
 	if len(data) > MaxLicenseFileSize {
 		return invalidResult(CodeFileTooLarge, now), newError(CodeFileTooLarge, "license data too large", nil)
 	}
-	env, err := ParseEnvelope(data)
-	if err != nil {
-		return invalidResult(CodeOf(err), now), err
-	}
-	vr, err := m.verifier.Verify(env, now)
+	vr, err := m.verifier.VerifyDocument(data, now, m.policy)
 	if err != nil {
 		return invalidResult(CodeOf(err), now), err
 	}
 
 	if ctx.Revocation == nil {
 		ctx.Revocation = m.revocation
+	}
+	// A verified list loaded via the legacy API cannot weaken this Manager.
+	if signed, ok := ctx.Revocation.(*signedRevocation); ok {
+		if signed.legacyV1 && m.policy.MinProtocolVersion > 0 {
+			return invalidResult(CodeSignaturePolicy, now), denied()
+		}
+		if err := m.policy.check(signed.algorithm, now); err != nil {
+			return invalidResult(CodeOf(err), now), err
+		}
 	}
 	if ctx.ClockSkew <= 0 {
 		ctx.ClockSkew = m.skew
@@ -225,7 +233,7 @@ func (m *Manager) checkAndPersistRollback(p *Payload, now time.Time) error {
 // validates it. Missing files map to CodeFileNotFound.
 func (m *Manager) LoadAndValidate(path string, ctx ValidationContext) (ValidationResult, error) {
 	now := time.Now().UTC()
-	fi, err := os.Stat(path)
+	f, err := os.Open(path)
 	if err != nil {
 		// Fail closed: these early returns happen BEFORE Validate (which clears
 		// the cache on entry), so clear here too — a disappeared/unreadable file
@@ -234,13 +242,19 @@ func (m *Manager) LoadAndValidate(path string, ctx ValidationContext) (Validatio
 		if os.IsNotExist(err) {
 			return invalidResult(CodeFileNotFound, now), newError(CodeFileNotFound, "license file not found", err)
 		}
-		return invalidResult(CodeMalformed, now), newError(CodeMalformed, "stat license file", err)
+		return invalidResult(CodeMalformed, now), newError(CodeMalformed, "open license file", err)
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
+		m.InvalidateCache()
+		return invalidResult(CodeMalformed, now), newError(CodeMalformed, "expected a regular license file", err)
 	}
 	if fi.Size() > MaxLicenseFileSize {
 		m.InvalidateCache()
 		return invalidResult(CodeFileTooLarge, now), newError(CodeFileTooLarge, "license file too large", nil)
 	}
-	data, err := os.ReadFile(path)
+	data, err := io.ReadAll(io.LimitReader(f, MaxLicenseFileSize+1))
 	if err != nil {
 		m.InvalidateCache()
 		return invalidResult(CodeMalformed, now), newError(CodeMalformed, "read license file", err)
@@ -252,7 +266,7 @@ func (m *Manager) LoadAndValidate(path string, ctx ValidationContext) (Validatio
 // validation (time/device/product). Intended for diagnostics/tooling only —
 // callers must not treat a successful Inspect as an authorization decision.
 //
-// Clock note (#9): if the trusted clock is unavailable, Inspect DEGRADES to the
+// Without retirement deadlines, if trusted time is unavailable Inspect uses the
 // local wall clock (time.Now) purely to obtain a timestamp for key-window
 // checks during signature verification. This degradation is acceptable ONLY
 // because Inspect is diagnostic and never grants authorization. Do NOT copy
@@ -262,13 +276,12 @@ func (m *Manager) LoadAndValidate(path string, ctx ValidationContext) (Validatio
 func (m *Manager) Inspect(data []byte) (*Payload, error) {
 	now, err := m.clock.Now()
 	if err != nil {
+		if len(m.policy.RetireAt) > 0 {
+			return nil, newError(CodeClockRollback, "trusted time unavailable for signature retirement", err)
+		}
 		now = time.Now().UTC()
 	}
-	env, err := ParseEnvelope(data)
-	if err != nil {
-		return nil, err
-	}
-	vr, err := m.verifier.Verify(env, now.UTC())
+	vr, err := m.verifier.VerifyDocument(data, now.UTC(), m.policy)
 	if err != nil {
 		return nil, err
 	}

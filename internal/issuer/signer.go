@@ -14,6 +14,9 @@ type Signer struct {
 	priv  ed25519.PrivateKey
 }
 
+func (Signer) String() string     { return "[redacted signer]" }
+func (s Signer) GoString() string { return s.String() }
+
 // NewSigner constructs a Signer from a key_id and private key.
 func NewSigner(keyID string, priv ed25519.PrivateKey) (*Signer, error) {
 	if keyID == "" {

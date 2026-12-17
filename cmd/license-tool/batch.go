@@ -32,6 +32,7 @@ type batchJob struct {
 func cmdBatch(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("batch", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	algorithm := algorithmFlag(fs)
 	manifest := fs.String("manifest", "", "path to a JSON manifest of config, optional request and out entries")
 	key := fs.String("key", "", "private key shared by every item")
 	outDir := fs.String("out-dir", "", "new output directory under an existing parent")
@@ -39,7 +40,7 @@ func cmdBatch(args []string, stdout, stderr io.Writer) error {
 	if err := parseFlags(fs, args); err != nil {
 		return commandError(stdout, *jsonOut, err)
 	}
-	files, err := issueBatch(*manifest, *key, *outDir, fs.NArg())
+	files, err := issueBatch(*manifest, *key, *outDir, fs.NArg(), *algorithm)
 	if err != nil {
 		return commandError(stdout, *jsonOut, err)
 	}
@@ -53,7 +54,7 @@ func cmdBatch(args []string, stdout, stderr io.Writer) error {
 
 // issueBatch validates every input before loading the private key. Signing uses
 // the same in-memory requests, even if a source file is subsequently edited.
-func issueBatch(manifest, key, outDir string, extraArgs int) ([]string, error) {
+func issueBatch(manifest, key, outDir string, extraArgs int, algorithm license.Algorithm) ([]string, error) {
 	if extraArgs != 0 || manifest == "" || key == "" || outDir == "" {
 		return nil, usageErrorf("batch: expected -manifest, -key and -out-dir with no positional arguments")
 	}
@@ -63,18 +64,18 @@ func issueBatch(manifest, key, outDir string, extraArgs int) ([]string, error) {
 	} else if !os.IsNotExist(err) {
 		return nil, fmt.Errorf("batch: check output: %w", err)
 	}
-	keyID, jobs, err := prepareBatch(manifest)
+	keyID, jobs, err := prepareBatch(manifest, algorithm)
 	if err != nil {
 		return nil, err
 	}
-	signer, err := loadIssueSigner(keyID, key)
+	signer, err := issuer.LoadDocumentSigner(algorithm, keyID, key)
 	if err != nil {
 		return nil, err
 	}
 	return publishBatch(outDir, signer, jobs)
 }
 
-func prepareBatch(path string) (string, []batchJob, error) {
+func prepareBatch(path string, algorithm license.Algorithm) (string, []batchJob, error) {
 	data, err := readFileBounded(path, "manifest", maxBatchBytes)
 	if err != nil {
 		return "", nil, err
@@ -98,7 +99,7 @@ func prepareBatch(path string) (string, []batchJob, error) {
 			return "", nil, usageErrorf("batch: item %d: invalid or duplicate output filename %q", i+1, item.Out)
 		}
 		names[name] = true
-		kid, req, err := loadBatchItem(filepath.Dir(path), item)
+		kid, req, err := loadBatchItem(filepath.Dir(path), item, algorithm)
 		if err != nil {
 			return "", nil, fmt.Errorf("batch: item %d: %w", i+1, err)
 		}
@@ -123,7 +124,7 @@ func validBatchName(name string) bool {
 		strings.IndexFunc(name, unicode.IsControl) < 0
 }
 
-func loadBatchItem(dir string, item batchItem) (string, issuer.IssueRequest, error) {
+func loadBatchItem(dir string, item batchItem, algorithm license.Algorithm) (string, issuer.IssueRequest, error) {
 	if !filepath.IsLocal(item.Config) || (item.Request != "" && !filepath.IsLocal(item.Request)) {
 		return "", issuer.IssueRequest{}, usageErrorf("config and request paths must be relative to the manifest directory")
 	}
@@ -131,13 +132,13 @@ func loadBatchItem(dir string, item batchItem) (string, issuer.IssueRequest, err
 	if item.Request != "" {
 		request = filepath.Join(dir, item.Request)
 	}
-	return loadIssueRequest(filepath.Join(dir, item.Config), "", request)
+	return loadIssueRequest(filepath.Join(dir, item.Config), "", request, algorithm)
 }
 
 // Keep the staging directory on the same filesystem as the destination.
 // Only the completed directory is renamed into place. A parent sync failure
 // after the rename cannot be rolled back and is reported as such.
-func publishBatch(outDir string, signer *issuer.Signer, jobs []batchJob) ([]string, error) {
+func publishBatch(outDir string, signer *issuer.DocumentSigner, jobs []batchJob) ([]string, error) {
 	parent := filepath.Dir(outDir)
 	stage, err := os.MkdirTemp(parent, ".grantseal-batch-*")
 	if err != nil {

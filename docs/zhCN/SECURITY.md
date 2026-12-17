@@ -4,12 +4,14 @@
 [`SECURITY.md`](../../SECURITY.md)；架构与验证顺序见
 [`architecture.md`](./architecture.md)。要点：
 
-- **仅使用 Ed25519 签名**；禁止 PKCS#1v1.5/MD5/SHA-1/ECB/自制算法。
+- 默认使用 Ed25519 v2。v1.4.0 的实验性 v3 需显式启用，支持 ML-DSA 和要求两个组件都通过的混合签名。详见[算法选择](post-quantum.md)。
+- 从可信软件更新获取公钥及策略，拒绝自动降级。升级密钥、签名算法或撤销策略后重新加载列表。自定义撤销提供方的可信性由应用负责。
+- [迁移](migration.md)要求独立可信台账和最新签名撤销列表。工具无法自行证明台账的来源和时效。签名不能防止终端程序被替换，也不能让离线设备自动获知[密钥退役](key-management.md)。
 - 签名提供**来源认证与完整性，而非保密性**——payload 可被读取，切勿在其中放置机密。
-- 私钥逻辑仅存在于 `internal/issuer` 与 CLI，客户端**无法 import**；CI 扫描最终发布归档中的密钥材料并强制归档白名单。
+- 受信签发机上的 CLI 通过 `internal/issuer` 和 `internal/suite` 签发，客户端**无法 import**；CI 扫描最终发布归档中的密钥材料并强制归档白名单。
 - 朴素时钟回拨通过完整性保护的时间高水位线被**检测**，但无法防住 root/admin 级攻击者。状态 HMAC 是**针对普通文件修改的防篡改（tamper-evident），并非安全的密钥存储**：内置密钥可从客户端二进制中逆向还原，因此对于（不在防护范围内的）本地高权限攻击者而言，它在密码学上并非不可伪造。
 - 指纹经归一化、加命名空间后再做 SHA-256/HMAC 散列；该散列是**非加密的身份**信号，原始硬件值**不会由 API 返回**；漂移是预期内的——请提供重绑路径。
-- `inspect` 仅验签用于**诊断**，不做任何策略校验；请以 `verify` / `LoadAndValidate` 为准。
+- `inspect` 仅验签用于**诊断**，不检查时间、设备及产品等业务条件；请以 `verify` / `LoadAndValidate` 为准。
 - 离线撤销按顺序区分四个概念：**签名真实性**（始终强制）、**静态结构约束**（schema/`list_id`/`sequence`>0/`issued_at`/`expires_at` 先后次序——始终强制，不受 `WithoutFreshness` 放宽，归为 `LICENSE_MALFORMED`）、**分发新鲜度**（时间相关窗口，`WithoutFreshness` 唯一放宽的一层；客户端只强制它当前持有的列表）、**本地防重放**（按 `list_id` 的高水位 sequence，`WithoutFreshness` 下仍执行）。
 - 撤销状态存储为**单进程写者**：`FileRevocationStateStore` 以按路径锁协调同一进程内的实例，但不获取操作系统级文件锁，因此无法保护分处不同进程写同一状态文件的并发写者。请采用三种安全部署形态之一——（1）使用文件存储的**单一写者进程**（可选 `NewFileRevocationStateStoreExclusive`，在进程内重复构造写者时 fail-closed，并由 `Close` 释放）；（2）面向多进程/多实例的**自定义原子后端**（SQLite/Redis/RDBMS，跨进程可串行化的 compare-and-set）；（3）**只读副本 + 单一写者**。该进程内护栏无法察觉第二个操作系统进程；详见根目录 [`SECURITY.md`](../../SECURITY.md#revocation-state-store-concurrency--deployment)。
 - `Manager.CachedResult()` **仅**用于历史/诊断/非安全 UI（受信时钟出错时 fail-closed），绝不能作为授权判定；任何当前授权都必须重新运行 `Validate`/`LoadAndValidate`。

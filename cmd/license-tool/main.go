@@ -2,8 +2,7 @@
 // issues and inspects licenses, verifies licenses client-side, produces device
 // fingerprints, and builds signed revocation lists.
 //
-// Private-key handling is confined to the keygen/issue/revoke-list commands and
-// delegated to internal/issuer. Private keys are never printed to stdout.
+// Private-key handling is delegated to internal/issuer. Private keys are never printed to stdout.
 package main
 
 import (
@@ -19,16 +18,18 @@ Usage:
   license-tool <command> [flags]
 
 Commands:
-  keygen        Generate an Ed25519 key pair (private key stays local)
-  public-key    Print the Base64URL public key derived from a private key
+  algorithms    List signature suites, protocols and key sizes
+  keygen        Generate a signing key pair (default Ed25519)
+  public-key    Print the encoded public key derived from a private key
   lint          Check issue configuration without a private key
   request       Create an offline device request
   batch         Issue licenses from a batch manifest
   renew         Extend a signed subscription
-  diff          Compare two signed license payloads
+  diff          Compare two signed license documents
+  migrate       Reissue an approved legacy license under a new suite
   issue         Issue and sign a license from a JSON config
   verify        Verify + policy-validate a license against a public key
-  inspect       Verify signature and print the payload (no policy checks)
+  inspect       Verify signature and inspect claims (no entitlement checks)
   fingerprint   Compute this device's fingerprint / request code
   revoke-list   Build a signed revocation list
   version       Print the license-tool version
@@ -68,6 +69,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	var err error
 	switch cmd {
+	case "algorithms":
+		err = cmdAlgorithms(rest, stdout, stderr)
+	case "migrate":
+		err = cmdMigrate(rest, stdout, stderr)
 	case "keygen":
 		err = cmdKeygen(rest, stdout, stderr)
 	case "public-key":

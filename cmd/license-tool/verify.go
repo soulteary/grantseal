@@ -15,7 +15,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	licPath := fs.String("license", "", "path to the license file (required)")
 	var pubkeys pubkeyFlags
-	fs.Var(&pubkeys, "pubkey", "public key: a Base64URL key file path, or keyID=path (repeatable for a multi-key ring)")
+	fs.Var(&pubkeys, "pubkey", "public key: an encoded key file path, or keyID=path (repeatable for a multi-key ring)")
 	keyringPath := fs.String("keyring", "", "path to a JSON keyring file ({\"keys\":[{key_id,public_key,...}]}); combine with or instead of -pubkey")
 	revKeyringPath := fs.String("revocation-keyring", "", "optional separate JSON keyring authenticating the revocation list (defaults to the verification keys)")
 	keyID := fs.String("key-id", "", "key_id for a bare -pubkey path (default: derive from license)")
@@ -24,9 +24,13 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	device := fs.String("device", "", "device fingerprint (required for device-bound licenses)")
 	revPath := fs.String("revocation", "", "path to a signed revocation list (optional)")
 	clockSkew := fs.Duration("clock-skew", 0, "tolerated clock skew (e.g. 2s, 5m); 0 uses the default/env value")
+	mode := policyFlag(fs, license.LegacyOnly)
 	asJSON := fs.Bool("json", false, "print a machine-readable validation result")
 	if err := parseFlags(fs, args); err != nil {
 		return commandError(stdout, *asJSON, err)
+	}
+	if fs.NArg() != 0 {
+		return commandError(stdout, *asJSON, usageErrorf("verify: unexpected positional argument"))
 	}
 	if *licPath == "" || (len(pubkeys.values) == 0 && *keyringPath == "") {
 		return commandError(stdout, *asJSON, &usageError{msg: "verify: -license and at least one of -pubkey/-keyring are required"})
@@ -38,25 +42,36 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 		return commandError(stdout, *asJSON, &usageError{msg: "verify: -product is required (scope validation to a product)"})
 	}
 
-	// Determine the default key_id for a bare -pubkey path: use the flag, else
-	// read it from the license envelope. Only needed when a bare path is given
-	// (keyID=path and -keyring entries carry their own id), but computed here so
-	// the single-key legacy flow is unchanged.
+	if *revKeyringPath != "" && *revPath == "" {
+		return commandError(stdout, *asJSON, usageErrorf("verify: -revocation-keyring requires -revocation"))
+	}
+	if *clockSkew < 0 {
+		return commandError(stdout, *asJSON, usageErrorf("verify: negative -clock-skew"))
+	}
+	policy, err := parsePolicy(*mode)
+	if err != nil {
+		return commandError(stdout, *asJSON, err)
+	}
 	licData, err := readFileBounded(*licPath, "license", license.MaxLicenseFileSize)
 	if err != nil {
 		return commandError(stdout, *asJSON, fmt.Errorf("verify: %w", err))
 	}
-	defaultKeyID, err := resolveVerifyKeyID(licData, *keyID, pubkeys.values)
+	// This untrusted hint only selects a key. No document fields are
+	// reported to the caller until the same bytes pass full validation.
+	info, err := license.DocumentInfo(licData)
 	if err != nil {
 		return commandError(stdout, *asJSON, err)
 	}
-
+	defaultKeyID := *keyID
+	if defaultKeyID == "" {
+		defaultKeyID = info.KeyID
+	}
 	ring, err := buildVerifyKeyRing(pubkeys.values, *keyringPath, defaultKeyID)
 	if err != nil {
 		return commandError(stdout, *asJSON, err)
 	}
 
-	var opts []license.Option
+	opts := []license.Option{license.WithSignaturePolicy(policy)}
 	if *clockSkew > 0 {
 		opts = append(opts, license.WithClockSkew(*clockSkew))
 	}
@@ -68,7 +83,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 		DeviceFingerprint: *device,
 	}
 	if *revPath != "" {
-		revocation, err := loadVerifyRevocation(ring, *revKeyringPath, *revPath)
+		revocation, err := loadVerifyRevocation(ring, *revKeyringPath, *revPath, policy)
 		if err != nil {
 			return commandError(stdout, *asJSON, err)
 		}
@@ -76,12 +91,13 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	}
 
 	res, verr := mgr.Validate(licData, ctx)
-	printer := printResult
 	if *asJSON {
-		printer = printResultJSON
+		err = printResultJSON(stdout, res, info)
+	} else {
+		err = printResult(stdout, res)
 	}
-	if werr := printer(stdout, res); werr != nil {
-		return werr
+	if err != nil {
+		return err
 	}
 	if verr != nil {
 		return fmt.Errorf("%s", license.CodeOf(verr))
@@ -89,18 +105,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-func resolveVerifyKeyID(data []byte, keyID string, pubkeys []string) (string, error) {
-	if keyID != "" || !bareKeyIDNeeded(pubkeys) {
-		return keyID, nil
-	}
-	envelope, err := license.ParseEnvelope(data)
-	if err != nil {
-		return "", err
-	}
-	return envelope.KeyID, nil
-}
-
-func loadVerifyRevocation(ring *license.KeyRing, keyringPath, path string) (license.RevocationProvider, error) {
+func loadVerifyRevocation(ring *license.KeyRing, keyringPath, path string, policy license.SignaturePolicy) (license.RevocationProvider, error) {
 	revRing, err := verifyRevocationKeyRing(ring, keyringPath)
 	if err != nil {
 		return nil, err
@@ -109,24 +114,11 @@ func loadVerifyRevocation(ring *license.KeyRing, keyringPath, path string) (lice
 	if err != nil {
 		return nil, fmt.Errorf("verify: %w", err)
 	}
-	provider, err := license.LoadRevocationList(revRing, data, timeNow())
+	provider, err := license.LoadRevocationListWithSignaturePolicy(revRing, data, timeNow(), license.RevocationPolicy{RequireFresh: true}, policy)
 	if err != nil {
 		return nil, fmt.Errorf("verify: load revocation: %w", err)
 	}
 	return provider, nil
-}
-
-// bareKeyIDNeeded reports whether any -pubkey value is a bare path (no
-// keyID=path form), which is the only case that needs a default key_id derived
-// from the license/-key-id. When -keyring alone is used (no -pubkey), no bare
-// key_id is needed.
-func bareKeyIDNeeded(pubkeys []string) bool {
-	for _, raw := range pubkeys {
-		if spec, err := parsePubkeyValue(raw); err == nil && spec.keyID == "" {
-			return true
-		}
-	}
-	return false
 }
 
 // printResult renders the validation result to w as a single checkable write so

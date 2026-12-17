@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/soulteary/grantseal/internal/issuer"
 	"github.com/soulteary/grantseal/pkg/license"
 )
 
@@ -34,7 +35,11 @@ func expiredSubscription() license.Payload {
 
 func writeSignedFixture(t *testing.T, keyPath string, p license.Payload) string {
 	t.Helper()
-	signer, err := loadIssueSigner(p.KeyID, keyPath)
+	priv, err := issuer.LoadPrivateKey(keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := issuer.NewSigner(p.KeyID, priv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,10 +72,11 @@ func TestRenewExpiredSubscription(t *testing.T) {
 	if stdout, stderr, code := runCLI(args...); code != 0 || stdout != "" {
 		t.Fatalf("renew: %d %q %q", code, stdout, stderr)
 	}
-	got, err := readVerifiedPayload(out, newPub, "k2")
+	verified, _, err := readVerifiedDocument(out, newPub, "k2", license.SignaturePolicy{Mode: license.LegacyOnly})
 	if err != nil {
 		t.Fatal(err)
 	}
+	got := verified.Payload
 	if got.IssuedAt.Before(before) || got.IssuedAt.After(timeNow()) {
 		t.Fatalf("wrong issuance time %v", got.IssuedAt)
 	}

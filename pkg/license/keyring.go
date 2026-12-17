@@ -1,6 +1,7 @@
 package license
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/base64"
 	"sort"
@@ -26,6 +27,7 @@ type KeyEntry struct {
 type KeyRing struct {
 	mu   sync.RWMutex
 	keys map[string]KeyEntry
+	pq   map[string]verificationKey
 }
 
 // NewKeyRing returns an empty ring.
@@ -67,6 +69,17 @@ func (r *KeyRing) Add(e KeyEntry) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if _, ok := r.pq[e.KeyID]; ok {
+		return keyConflict()
+	}
+	for _, key := range r.pq {
+		if key.algorithm == AlgorithmHybrid && bytes.HasSuffix(key.public.Bytes(), e.PublicKey) {
+			return keyConflict()
+		}
+	}
+	if r.keys == nil {
+		r.keys = make(map[string]KeyEntry)
+	}
 	// Store a deep copy so a later mutation of the caller's input (key bytes or
 	// NotBefore/NotAfter pointers) cannot alter the stored entry.
 	r.keys[e.KeyID] = cloneKeyEntry(e)
@@ -90,7 +103,7 @@ func (r *KeyRing) AddPublicKeyBase64(keyID, encoded string) error {
 	return r.AddPublicKey(keyID, ed25519.PublicKey(b))
 }
 
-// LookupPublicKey resolves a key_id to its entry, honoring only the immediate
+// LookupPublicKey resolves a legacy Ed25519 key_id to its entry, honoring only the immediate
 // kill switches (unknown / revoked / disabled) and NOT the time window. It is
 // the first half of issuance-window verification: the caller verifies the
 // signature with entry.PublicKey, then calls CheckKeyPolicy with the signed
@@ -126,6 +139,9 @@ func (r *KeyRing) CheckKeyPolicy(e KeyEntry, issuedAt time.Time) error {
 	}
 	if !e.Enabled {
 		return newError(CodeKeyDisabled, "key disabled", nil)
+	}
+	if issuedAt.IsZero() && (e.NotBefore != nil || e.NotAfter != nil) {
+		return newError(CodeKeyDisabled, "key window requires issuance time", nil)
 	}
 	if e.NotBefore != nil && issuedAt.Before(*e.NotBefore) {
 		return newError(CodeKeyDisabled, "key was not yet active at issuance", nil)
@@ -163,7 +179,10 @@ func (r *KeyRing) Lookup(keyID string, now time.Time) (KeyEntry, error) {
 func (r *KeyRing) KeyIDs() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	out := make([]string, 0, len(r.keys))
+	out := make([]string, 0, len(r.keys)+len(r.pq))
+	for k := range r.pq {
+		out = append(out, k)
+	}
 	for k := range r.keys {
 		out = append(out, k)
 	}

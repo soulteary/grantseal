@@ -303,7 +303,7 @@ jobs:
           check-latest: false
 
       - name: run benchmarks once (compile + execute, no thresholds)
-        run: go test ./pkg/license ./pkg/fingerprint -run '^$' -bench . -benchtime=1x
+        run: go test ./pkg/license ./pkg/fingerprint ./internal/issuer -run '^$' -bench . -benchtime=1x
 
   fuzz:
     name: fuzz (short, ${{ matrix.target }})

@@ -1,0 +1,50 @@
+# Migrate existing licenses
+
+[中文](../zhCN/migration.md) · [Signature choices](post-quantum.md) · [Rollout matrix](compatibility.md) · [Key management](key-management.md)
+
+## Authorize the order first
+
+`migrate` re-signs an **active Ed25519 v2** order into an explicitly selected v3 suite. It preserves `license_id`, serial, customer, product, edition, features, limits, device bindings, original issuance, activation, expiry, grace, version coverage and metadata. Only `key_id` changes in the signed business payload. Migration neither renews the term nor grants extra rights. The original file remains valid on legacy clients until their trust or revocation state changes.
+
+On the trusted issuer, obtain a **current, independently approved** business record. Store the following four fields in `ledger.json` in the protected issuer environment. The sample placeholders must be replaced.
+
+```json
+{
+  "approved": true,
+  "license_id": "lic_original",
+  "payload_sha256": "<64 lowercase hex characters>",
+  "revocation_sha256": "<64 lowercase hex characters>"
+}
+```
+
+- Compute `payload_sha256` over the original canonical **payload bytes** from the issuer's approved record, including its original key ID. In Go use `license.CanonicalBytes` and `sha256.Sum256`. Do not hash the full license, the Base64 text or pretty-printed inspection output.
+- Compute `revocation_sha256` over the exact bytes of the issuer's current signed revocation **file**, including whitespace. Reapprove when the list changes. Reject a missing, stale or disputed issuer record.
+- This JSON has no embedded authentication. Protect its origin, freshness, access and audit trail outside Grantseal. Never derive approval solely from customer-supplied files. If a legacy key may be compromised, suspend automated migration and reconcile purchases and revocations independently.
+
+## Rehearse and re-sign
+
+This example assumes a disposable test issuer with `old.lic`, trusted `old-public.key` for `k1`, approved `ledger.json` and `current.rev` signed by `k1`. It uses product `app`, version `1.4.0` and the existing business device ID `opaque:acme:device-1`. For a separate list key pass both `-revocation-key-id` and `-revocation-pubkey` to each migration. Generate the target key once per rotation. The dry run itself needs no target private key.
+
+```bash
+go run ./cmd/license-tool keygen -algorithm hybrid -key-id next -out-dir ./_keys
+go run ./cmd/license-tool migrate -license old.lic -source-key-id k1 -pubkey old-public.key \
+  -product app -approval ledger.json -revocation current.rev -algorithm hybrid -key-id next -dry-run -json
+go run ./cmd/license-tool migrate -license old.lic -source-key-id k1 -pubkey old-public.key \
+  -product app -approval ledger.json -revocation current.rev -algorithm hybrid -key-id next \
+  -key ./_keys/next-private.key -out new.lic -json
+go run ./cmd/license-tool diff -policy legacy-compatible -old old.lic -new new.lic \
+  -pubkey old-public.key -new-pubkey ./_keys/next-public.key -json
+go run ./cmd/license-tool verify -policy require-hybrid -license new.lic -key-id next \
+  -pubkey ./_keys/next-public.key -product app -version 1.4.0 -device opaque:acme:device-1 -json
+```
+
+A dry run verifies signatures, product, approval, revocation, time and output size without accessing the target signing key or writing a license. It cannot validate the target key or filesystem. Check the outcome before signing. A missing approval, mismatched digests, revoked ID, future activation, expiration **including grace**, invalid list or incompatible source blocks migration. The output path must be new. `renew` is a separate same-suite subscription operation.
+
+Review the diff, then verify against the **actual** device, product and build. The final example checks the new artifact in isolation. Before activation publish a current list under the target policy and verify with `-revocation` and the approved list key. Migration preserves the original `issued_at`, so explicitly assess whether the target public key's issuance window covers it. If it cannot, pause for issuer review.
+
+## Move an offline fleet
+
+1. Inventory client versions, update authority, installed public keys, list sequence, time source, order IDs and maintenance windows. Upgrade the verifier and authenticated updater before shipping v3 files.
+2. Pilot with a limited set of devices. Verify the new public key through an independent channel. Track acceptance by device, including units offline for months.
+3. Distribute the new license, current signed list and client policy in an authenticated, versioned update. Preserve replay state. Keep a recovery package satisfying the same minimum policy. On failure stop rollout and restore a known-good compatible package without re-enabling a retired algorithm.
+4. Retire legacy trust only when devices have acknowledged replacement. Isolate or replace devices that cannot update. `migrate` alone cannot disable historical files. Revoking a preserved license ID also revokes its replacement.

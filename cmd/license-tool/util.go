@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/soulteary/grantseal/pkg/license"
@@ -227,13 +228,21 @@ func readFileBounded(path, label string, maxSize int64) ([]byte, error) {
 	return data, nil
 }
 
-// readPublicKeyFile loads a Base64URL public key file's contents (trimmed).
+// normalizePublicKey preserves the legacy single-line Base64URL convention.
+func normalizePublicKey(s string) string {
+	if strings.Contains(s, ":") {
+		// The v3 decoder itself accepts a single final LF or CRLF.
+		return s
+	}
+	return strings.TrimSpace(s)
+}
+
 func readPublicKeyFile(path string) (string, error) {
 	b, err := readFileBounded(path, "public key", license.MaxLicenseFileSize)
 	if err != nil {
 		return "", err
 	}
-	return string(bytes.TrimSpace(b)), nil
+	return normalizePublicKey(string(b)), nil
 }
 
 // marshalIndentEnvelope pretty-prints any value as JSON without HTML escaping.

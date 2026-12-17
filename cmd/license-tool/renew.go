@@ -11,9 +11,12 @@ import (
 	"github.com/soulteary/grantseal/pkg/license"
 )
 
-func cmdRenew(args []string, _ io.Writer, stderr io.Writer) error {
+func cmdRenew(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("renew", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	algorithm := algorithmFlag(fs)
+	mode := policyFlag(fs, license.LegacyCompatible)
+	asJSON := fs.Bool("json", false, "print a renewal summary as JSON")
 	source := fs.String("license", "", "original subscription license (required)")
 	pub := fs.String("pubkey", "", "original public key file (required)")
 	key := fs.String("key", "", "renewal signing key file (required)")
@@ -22,37 +25,47 @@ func cmdRenew(args []string, _ io.Writer, stderr io.Writer) error {
 	out := fs.String("out", "", "renewed license file (required)")
 	force := fs.Bool("force", false, "overwrite an existing output file")
 	if err := parseFlags(fs, args); err != nil {
-		return err
+		return commandError(stdout, *asJSON, err)
 	}
 	if fs.NArg() != 0 || *source == "" || *pub == "" || *key == "" || strings.TrimSpace(*keyID) == "" || *expires == "" || *out == "" {
-		return usageErrorf("renew: expected -license, -pubkey, -key, -key-id, -expires-at and -out")
+		return commandError(stdout, *asJSON, usageErrorf("renew: expected -license, -pubkey, -key, -key-id, -expires-at and -out"))
 	}
 	exp, err := time.Parse(time.RFC3339, *expires)
 	if err != nil {
-		return &usageError{msg: "renew: invalid -expires-at (want RFC3339)", err: err}
+		return commandError(stdout, *asJSON, &usageError{msg: "renew: invalid -expires-at (want RFC3339)", err: err})
 	}
-	original, err := readVerifiedPayload(*source, *pub, "")
+	policy, err := parsePolicy(*mode)
 	if err != nil {
-		return fmt.Errorf("renew: original license: %w", err)
+		return commandError(stdout, *asJSON, err)
 	}
-	next, err := renewSubscription(*original, *keyID, exp.UTC(), timeNow())
+	original, info, err := readVerifiedDocument(*source, *pub, "", policy)
 	if err != nil {
-		return err
+		return commandError(stdout, *asJSON, fmt.Errorf("renew: original license: %w", err))
 	}
-	signer, err := loadIssueSigner(*keyID, *key)
-	if err != nil {
-		return err
+	// A renewal changes an expiry. It must never double as a suite migration.
+	if *algorithm != info.Algorithm {
+		return commandError(stdout, *asJSON, &usageError{msg: "renew: -algorithm must match the original signature suite", err: license.ErrUnsupportedAlgorithm})
 	}
-	env, err := signer.SignPayload(next)
+	next, err := renewSubscription(*original.Payload, *keyID, exp.UTC(), timeNow())
 	if err != nil {
-		return err
+		return commandError(stdout, *asJSON, err)
 	}
-	data, err := marshalIssuedLicense(env)
+	if err := issuer.CheckLicenseSize(next, *algorithm); err != nil {
+		return commandError(stdout, *asJSON, &usageError{msg: "renew: invalid renewal", err: err})
+	}
+	signer, err := issuer.LoadDocumentSigner(*algorithm, *keyID, *key)
 	if err != nil {
-		return err
+		return commandError(stdout, *asJSON, err)
+	}
+	data, err := signer.SignLicense(next)
+	if err != nil {
+		return commandError(stdout, *asJSON, err)
 	}
 	if err := writeFileNoClobber(*out, data, 0o644, *force); err != nil {
-		return err
+		return commandError(stdout, *asJSON, err)
+	}
+	if *asJSON {
+		return writeSignedSummary(stdout, "renewed", *out, *keyID, *algorithm)
 	}
 	fprintf(stderr, "renewed license -> %s\n", *out)
 	return nil

@@ -10,11 +10,17 @@
 
 ## English
 
-`grantseal` is an **offline software licensing** library and CLI written in
-Go 1.27.5 using **only the standard library** (`crypto/ed25519`, `crypto/rand`,
-`crypto/sha256`, `crypto/hmac`, `crypto/subtle`, `encoding/json`). No third-party
-dependencies. It issues Ed25519-signed licenses on the issuer side and verifies
-them client-side with a **fail-closed**, never-panicking verifier.
+`grantseal` is a Go 1.27.5 library and CLI for **offline software licensing**.
+It uses the Go standard library without third-party dependencies. The issuer
+signs licenses and revocation lists. The application verifies them locally
+using trusted public keys.
+
+**Ed25519 (protocol v2) remains the default.** Version 1.4.0 adds experimental,
+opt-in [post-quantum signatures](./docs/enUS/post-quantum.md) using `crypto/mldsa`
+and a hybrid ML-DSA-65 + Ed25519 option. For new long-lived installations,
+evaluate ML-DSA-65 first. Deploy compatible clients before issuing [v3](./docs/enUS/protocol-v3.md)
+documents. See the [compatibility matrix](./docs/enUS/compatibility.md),
+[key management](./docs/enUS/key-management.md) and [migration guide](./docs/enUS/migration.md).
 
 Its goal is to **raise the cost of forgery and offline tampering**, not to make
 software uncrackable. See [`SECURITY.md`](./SECURITY.md) for the honest threat
@@ -26,7 +32,7 @@ model and limits.
 
 - Ship software that must run **offline** or air-gapped and still gate features,
   seats/limits, editions, expiry, or device binding.
-- Want licenses that are **cryptographically signed** (Ed25519) so a customer
+- Want licenses that are **cryptographically signed** so a customer
   cannot mint or edit their own.
 - Prefer a **zero-dependency** Go library you can embed and audit, with stable,
   machine-readable error codes for your UX.
@@ -45,8 +51,8 @@ model and limits.
 | Claim | How you can verify it |
 | ----- | --------------------- |
 | Zero third-party dependencies | `go.mod` has no `require` block for external modules; build with `go build ./...`. |
-| Ed25519-only, no algorithm downgrade | `pkg/license/verifier.go` rejects any non-`Ed25519` algorithm; see error `LICENSE_UNSUPPORTED_ALGORITHM`. |
-| Private keys never link into a client | Clients import `pkg/license`; signing lives under `internal/issuer` (unimportable). CI scans the final release archives for key material and enforces an archive allowlist. |
+| Explicit algorithm policy | `pkg/license/signature_policy.go` restricts acceptable suites. Hybrid verification requires both signatures. |
+| Private keys never link into a client | Clients import `pkg/license`; issuer operations use `internal/issuer` and `internal/suite`. CI scans the final release archives for key material and enforces an archive allowlist. |
 | Signature covers the whole payload | Deterministic canonical JSON is signed verbatim; any edit yields `LICENSE_SIGNATURE_INVALID`. See [`architecture`](./docs/enUS/architecture.md). |
 | Fail-closed error reporting | The verifier returns a stable `LICENSE_*` code on every supported entry point instead of panicking on malformed input (continuously fuzz/race verified in CI). |
 | Golden envelope vectors carry no private key | Test vectors embed only public keys, canonical payloads, and signatures. See [`architecture`](./docs/enUS/architecture.md#envelope-format). |
@@ -58,7 +64,7 @@ model and limits.
 | `pkg/license`          | **Client-side** verification only. Public keys, signature checking, validation orchestration, fail-closed. **Never contains private keys.** |
 | `pkg/fingerprint`      | Cross-platform device fingerprint (Linux/macOS/Windows + fallback).  |
 | `internal/issuer`      | **Issuer-side** private-key logic (keygen, signing, issuing, revocation lists). Isolated via Go `internal/`. |
-| `cmd/license-tool`     | Issuer CLI: `keygen`, `public-key`, `lint`, `request`, `issue`, `batch`, `renew`, `diff`, `verify`, `inspect`, `fingerprint`, `revoke-list`, `version`. |
+| `cmd/license-tool`     | Issuer CLI: `keygen`, `public-key`, `lint`, `request`, `issue`, `batch`, `renew`, `diff`, `verify`, `inspect`, `fingerprint`, `revoke-list`, `algorithms`, `migrate`, `version`. |
 | `examples/`            | Client integration & batch-issue config examples. See [`examples/README.md`](./examples/README.md). |
 
 ### Quick start
@@ -134,7 +140,7 @@ func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
 ### Issuer vs. client boundary
 
 - **Issuer side** (`internal/issuer` + `cmd/license-tool`): holds the private
-  key, runs `keygen`/`issue`/`revoke-list`. Runs only on trusted issuer
+  key, runs `keygen`/`issue`/`revoke-list`/`migrate`. Runs only on trusted issuer
   machines. The private key is written mode `0600` and never overwritten without
   `-force`.
 - **Client side** (`pkg/license`): embeds public keys only, verifies and gates.
@@ -145,7 +151,7 @@ func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
 
 | Business need | Mechanism | On failure |
 | ------------- | --------- | ---------- |
-| "Is this license genuine and unmodified?" | Ed25519 signature over the canonical payload | `LICENSE_SIGNATURE_INVALID` / `LICENSE_MALFORMED` |
+| "Is this license genuine and unmodified?" | Signature over the canonical payload and protocol-specific domain | `LICENSE_SIGNATURE_INVALID` / `LICENSE_MALFORMED` |
 | "Has this customer's subscription expired?" | `license_type` time semantics + `expires_at` + grace period | `LICENSE_EXPIRED` / status `grace` |
 | "Is this edition/feature allowed?" | Edition defaults unioned with `features`; `RequireFeature` | `LICENSE_FEATURE_UNAVAILABLE` |
 | "Are they within seat/usage limits?" | Range-validated `limits`; `CheckLimit` | `LICENSE_LIMIT_EXCEEDED` |
@@ -156,10 +162,10 @@ func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
 
 ### Security model (summary)
 
-- **Ed25519 signatures only.** PKCS#1v1.5, MD5, SHA-1, ECB and home-grown crypto are forbidden.
+- **Ed25519 v2 by default, ML-DSA or hybrid v3 by explicit choice.** PKCS#1v1.5, MD5, SHA-1, ECB and home-grown crypto are forbidden.
 - Signature covers the **complete canonical payload** (deterministic sorted-key JSON): it provides **origin authentication and integrity, not confidentiality** — payloads are readable.
 - Constant-time comparison (`subtle.ConstantTimeCompare`) for sensitive comparisons.
-- Private key **never** appears in client code, binaries, git, logs, or test fixtures; signing is confined to `internal/issuer` + the CLI.
+- Private key **never** appears in client code, binaries, git, logs, or test fixtures; the CLI uses `internal/issuer` and `internal/suite` to sign.
 - `limits` range validation, unknown enums rejected, license-file size cap, atomic writes.
 - **`license_type` time semantics enforced**: `trial`/`subscription` require `expires_at`; `lifetime` must not carry one and never expires.
 - Validation results are **read-only**; the verifier is **fail-closed** and returns a stable error on every supported entry point instead of panicking (continuously fuzz/race verified in CI).
@@ -182,7 +188,7 @@ generated from the referenced commit; see Quality and Performance for full detai
   breakdown are generated into [`docs/enUS/quality.md`](./docs/enUS/quality.md)
   by `ci-recipes grantseal generate-quality-docs` (do not hand-edit), and the Coverage
   badge above is generated by CI from the same run.
-- **Performance.** In seven paired runs on Apple M5 with Go 1.27.4,
+- **Performance.** For Ed25519 v2 in seven paired runs on Apple M5 with Go 1.27.4,
   `BenchmarkValidateMemory` went from 306 to 234 allocations and from 23,634
   to 17,953 bytes per operation (medians). See the
   [performance report](./docs/enUS/performance.md) for commands and timings.
@@ -293,10 +299,13 @@ jq '.metadata.component.name, (.components // [] | length)' \
 
 ## 简体中文
 
-`grantseal` 是使用 Go 1.27.5 **纯标准库**（`crypto/ed25519`、`crypto/rand`、
-`crypto/sha256`、`crypto/hmac`、`crypto/subtle`、`encoding/json`）实现的**离线软件
-授权**库与 CLI，不引入任何第三方依赖。它在签发端生成 Ed25519 签名的授权文件，在
-客户端以 **fail-closed**、对受支持入口返回错误而非 panic 的验证器进行校验。
+`grantseal` 是一套用 Go 1.27.5 纯标准库实现的**离线软件授权**库与 CLI，无第三方依赖。
+签发方签署许可证和撤销列表，应用使用可信公钥在本地验证。
+
+**默认仍使用 Ed25519（协议 v2）。** v1.4.0 增加需显式启用的实验性[后量子签名](./docs/zhCN/post-quantum.md)，
+采用 `crypto/mldsa`，并提供 ML-DSA-65 与 Ed25519 的混合方案。长期运行的新设备建议先评估 ML-DSA-65。
+请先部署兼容的客户端，再签发 [v3 文件](./docs/zhCN/protocol-v3.md)。
+参阅[兼容矩阵](./docs/zhCN/compatibility.md)、[密钥管理](./docs/zhCN/key-management.md)及[存量迁移指南](./docs/zhCN/migration.md)。
 
 它的目标是**提高伪造与离线篡改的成本**，而非让软件不可破解。诚实的威胁模型与边界
 见 [`SECURITY.md`](./SECURITY.md)。
@@ -307,7 +316,7 @@ jq '.metadata.component.name, (.components // [] | length)' \
 
 - 软件需要**离线/隔离网络**运行，同时仍要对功能、席位/额度、版本（edition）、
   到期、设备绑定做门禁。
-- 希望授权文件经 **Ed25519 密码学签名**，客户无法自行伪造或修改。
+- 希望授权文件经 **数字签名**，客户无法自行伪造或修改。
 - 偏好**零依赖**、可嵌入且可审计的 Go 库，并提供稳定、机器可读的错误码用于 UX。
 
 **不适合的场景：**
@@ -324,8 +333,8 @@ jq '.metadata.component.name, (.components // [] | length)' \
 | 主张 | 你如何验证 |
 | ---- | ---------- |
 | 零第三方依赖 | `go.mod` 无外部模块 `require`；用 `go build ./...` 构建即可确认。 |
-| 仅 Ed25519、不降级算法 | `pkg/license/verifier.go` 拒绝任何非 `Ed25519` 算法；对应错误码 `LICENSE_UNSUPPORTED_ALGORITHM`。 |
-| 私钥绝不链接进客户端 | 客户端只 import `pkg/license`；签名逻辑在 `internal/issuer`（不可被 import）。CI 扫描最终发布归档中的密钥材料并强制归档白名单。 |
+| 显式算法策略 | `pkg/license/signature_policy.go` 限制允许的算法。混合签名必须同时通过两项验证。 |
+| 私钥绝不链接进客户端 | 客户端只 import `pkg/license`；签发逻辑由 `internal/issuer` 和 `internal/suite` 实现。CI 扫描最终发布归档中的密钥材料并强制归档白名单。 |
 | 签名覆盖整个 payload | 确定性规范化 JSON 被逐字签名；任何改动都会得到 `LICENSE_SIGNATURE_INVALID`。见[架构文档](./docs/zhCN/architecture.md)。 |
 | fail-closed 错误上报 | 每个受支持入口对非法输入返回稳定的 `LICENSE_*` 错误码而非 panic（CI 持续以 fuzz/race 验证）。 |
 | golden 信封向量不含私钥 | 测试向量仅嵌入公钥、规范化 payload 与签名。见[架构文档](./docs/zhCN/architecture.md#信封格式)。 |
@@ -337,7 +346,7 @@ jq '.metadata.component.name, (.components // [] | length)' \
 | `pkg/license` | **客户端**验证（公钥、签名校验、校验编排、fail-closed），**绝不含私钥**。 |
 | `pkg/fingerprint` | 跨平台设备指纹（Linux/macOS/Windows + 回退）。 |
 | `internal/issuer` | **签发端**私钥逻辑（keygen、签名、签发、撤销列表），通过 Go `internal/` 隔离。 |
-| `cmd/license-tool` | 签发端 CLI：`keygen`、`public-key`、`lint`、`request`、`issue`、`batch`、`renew`、`diff`、`verify`、`inspect`、`fingerprint`、`revoke-list`、`version`。 |
+| `cmd/license-tool` | 签发端 CLI：`keygen`、`public-key`、`lint`、`request`、`issue`、`batch`、`renew`、`diff`、`verify`、`inspect`、`fingerprint`、`revoke-list`、`algorithms`、`migrate`、`version`。 |
 | `examples/` | 客户端集成与批量签发配置示例，见 [`examples/README.md`](./examples/README.md)。 |
 
 ### 快速开始
@@ -412,7 +421,7 @@ func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
 ### 签发端与客户端边界
 
 - **签发端**（`internal/issuer` + `cmd/license-tool`）：持有私钥，运行
-  `keygen`/`issue`/`revoke-list`，仅在受信任的签发机器上运行。私钥以 `0600` 权限
+  `keygen`/`issue`/`revoke-list`/`migrate`，仅在受信任的签发机器上运行。私钥以 `0600` 权限
   写入，且不加 `-force` 不会覆盖。
 - **客户端**（`pkg/license`）：只内置公钥，负责验证与门禁。借助 Go 的 `internal/`
   机制，客户端无法 import `internal/issuer`，私钥逻辑绝不链接进客户端二进制。
@@ -421,7 +430,7 @@ func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
 
 | 业务需求 | 机制 | 失败时 |
 | -------- | ---- | ------ |
-| “这份授权是否真实、未被修改？” | 对规范化 payload 的 Ed25519 签名 | `LICENSE_SIGNATURE_INVALID` / `LICENSE_MALFORMED` |
+| “这份授权是否真实、未被修改？” | 对协议专用签名域及规范化载荷验签 | `LICENSE_SIGNATURE_INVALID` / `LICENSE_MALFORMED` |
 | “该客户的订阅是否已到期？” | `license_type` 时间语义 + `expires_at` + 宽限期 | `LICENSE_EXPIRED` / 状态 `grace` |
 | “这个版本/功能是否被允许？” | edition 默认功能与 `features` 取并集；`RequireFeature` | `LICENSE_FEATURE_UNAVAILABLE` |
 | “是否在席位/用量额度内？” | 带范围校验的 `limits`；`CheckLimit` | `LICENSE_LIMIT_EXCEEDED` |
@@ -432,12 +441,12 @@ func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
 
 ### 安全模型（摘要）
 
-- **仅使用 Ed25519 签名**。禁止 PKCS#1v1.5、MD5、SHA-1、ECB 及自制算法。
+- **默认 Ed25519 v2，显式启用 ML-DSA 或混合签名 v3**。禁止 PKCS#1v1.5、MD5、SHA-1、ECB 及自制算法。
 - 签名覆盖**完整规范化 payload**（键排序的确定性 JSON）：提供**来源认证与完整性，
   而非保密性**——payload 可被读取。
 - 敏感比较使用常量时间比较（`subtle.ConstantTimeCompare`）。
-- 私钥**绝不**出现在客户端代码、二进制、git、日志或测试固定数据中；签名仅存在于
-  `internal/issuer` 与 CLI。
+- 私钥**绝不**出现在客户端代码、二进制、git、日志或测试固定数据中；CLI 通过
+  `internal/issuer` 与 `internal/suite` 完成签发。
 - `limits` 范围校验、拒绝未知枚举、许可文件大小上限、原子写入。
 - **强制 `license_type` 时间语义**：`trial`/`subscription` 必须带 `expires_at`；
   `lifetime` 不得带且永不过期。
@@ -457,7 +466,7 @@ CI 在 Linux、macOS 和 Windows 上运行测试，在 Linux 上执行竞态检�
   各包至少 88%。具体百分比与分包细节由 `ci-recipes grantseal generate-quality-docs`
   生成到 [`docs/zhCN/quality.md`](./docs/zhCN/quality.md)（请勿手工编辑），顶部
   Coverage 徽章由 CI 基于同一次运行生成。
-- **性能。** 在 Apple M5、Go 1.27.4 上交替运行七轮，完整内存校验每次分配对象数的中位数
+- **性能。** 使用 Ed25519 v2 在 Apple M5、Go 1.27.4 上交替运行七轮，完整内存校验每次分配对象数的中位数
   从 306 降至 234，分配字节数从 23,634 降至 17,953。详见[性能报告](./docs/zhCN/performance.md)。
 
 验证在不同路径上有各异的开销与副作用：

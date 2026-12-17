@@ -55,23 +55,26 @@ func writeCLIError(w io.Writer, err error) error {
 // Only validated licenses have displayable entitlements. In particular, an
 // invalid result must not be reported as perpetual just because expiry is nil.
 type verifyResponse struct {
-	Status        license.Status      `json:"status"`
-	Code          license.Code        `json:"code"`
-	LicenseID     string              `json:"license_id,omitempty"`
-	ProductID     string              `json:"product_id,omitempty"`
-	KeyID         string              `json:"key_id,omitempty"`
-	Edition       license.Edition     `json:"edition,omitempty"`
-	LicenseType   license.LicenseType `json:"license_type,omitempty"`
-	ExpiresAt     *time.Time          `json:"expires_at,omitempty"`
-	GraceUntil    *time.Time          `json:"grace_until,omitempty"`
-	RemainingDays *int                `json:"remaining_days,omitempty"`
-	Features      []string            `json:"features,omitempty"`
-	Limits        map[string]int64    `json:"limits,omitempty"`
+	ProtocolVersion int                 `json:"protocol_version,omitempty"`
+	Algorithm       license.Algorithm   `json:"algorithm,omitempty"`
+	Status          license.Status      `json:"status"`
+	Code            license.Code        `json:"code"`
+	LicenseID       string              `json:"license_id,omitempty"`
+	ProductID       string              `json:"product_id,omitempty"`
+	KeyID           string              `json:"key_id,omitempty"`
+	Edition         license.Edition     `json:"edition,omitempty"`
+	LicenseType     license.LicenseType `json:"license_type,omitempty"`
+	ExpiresAt       *time.Time          `json:"expires_at,omitempty"`
+	GraceUntil      *time.Time          `json:"grace_until,omitempty"`
+	RemainingDays   *int                `json:"remaining_days,omitempty"`
+	Features        []string            `json:"features,omitempty"`
+	Limits          map[string]int64    `json:"limits,omitempty"`
 }
 
-func printResultJSON(w io.Writer, r license.ValidationResult) error {
+func printResultJSON(w io.Writer, r license.ValidationResult, info license.Metadata) error {
 	resp := verifyResponse{Status: r.Status(), Code: r.Code()}
 	if r.Valid() {
+		resp.ProtocolVersion, resp.Algorithm = info.ProtocolVersion, info.Algorithm
 		days := r.GetRemainingDays()
 		resp.LicenseID, resp.ProductID, resp.KeyID = r.LicenseID(), r.ProductID(), r.KeyID()
 		resp.Edition, resp.LicenseType = r.Edition(), r.LicenseType()
@@ -79,4 +82,11 @@ func printResultJSON(w io.Writer, r license.ValidationResult) error {
 		resp.Features, resp.Limits = r.Features(), r.Limits()
 	}
 	return writeJSON(w, resp)
+}
+
+func writeSignedSummary(w io.Writer, status, path, keyID string, alg license.Algorithm) error {
+	return writeJSON(w, map[string]any{
+		"status": status, "code": license.CodeOK, "out": path,
+		"key_id": keyID, "algorithm": alg,
+	})
 }

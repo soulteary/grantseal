@@ -13,6 +13,8 @@ import (
 
 // revokeListFlags holds the parsed flags for the revoke-list subcommand.
 type revokeListFlags struct {
+	algorithm      *license.Algorithm
+	asJSON         *bool
 	keyPath, keyID *string
 	ids, idsFile   *string
 	listID         *string
@@ -25,14 +27,16 @@ type revokeListFlags struct {
 
 func registerRevokeListFlags(fs *flag.FlagSet) *revokeListFlags {
 	return &revokeListFlags{
+		algorithm: algorithmFlag(fs),
+		asJSON:    fs.Bool("json", false, "print the signed list, or a summary with -out"),
 		keyPath:   fs.String("key", "", "path to the private key file (required)"),
 		keyID:     fs.String("key-id", "", "key_id for the signature (required)"),
 		ids:       fs.String("ids", "", "comma-separated license_ids to revoke"),
 		idsFile:   fs.String("ids-file", "", "file with one license_id per line"),
-		listID:    fs.String("list-id", "", "logical list id (v2; required; keeps a separate client high-water mark)"),
-		sequence:  fs.Uint64("sequence", 0, "v2 monotonically increasing publication counter (required unless -v1)"),
-		expiresAt: fs.String("expires-at", "", "v2 expiry as RFC3339 (e.g. 2026-12-31T00:00:00Z); mutually exclusive with -ttl"),
-		ttl:       fs.Duration("ttl", 0, "v2 time-to-live from now (e.g. 720h); mutually exclusive with -expires-at"),
+		listID:    fs.String("list-id", "", "logical list id (required unless -v1; separate client high-water mark)"),
+		sequence:  fs.Uint64("sequence", 0, "monotonically increasing publication counter (required unless -v1)"),
+		expiresAt: fs.String("expires-at", "", "expiry as RFC3339 (e.g. 2026-12-31T00:00:00Z); mutually exclusive with -ttl"),
+		ttl:       fs.Duration("ttl", 0, "time-to-live from now (e.g. 720h); mutually exclusive with -expires-at"),
 		v1:        fs.Bool("v1", false, "emit a LEGACY v1 list (no replay resistance; clients must opt in to accept)"),
 		out:       fs.String("out", "", "output revocation file path (default stdout)"),
 		force:     fs.Bool("force", false, "overwrite existing output file"),
@@ -66,82 +70,93 @@ func cmdRevokeList(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	f := registerRevokeListFlags(fs)
 	if err := parseFlags(fs, args); err != nil {
-		return err
+		return commandError(stdout, *f.asJSON, err)
 	}
-	if *f.keyPath == "" || *f.keyID == "" {
-		return &usageError{msg: "revoke-list: -key and -key-id are required"}
+	if *f.keyPath == "" || *f.keyID == "" || fs.NArg() != 0 {
+		return commandError(stdout, *f.asJSON, usageErrorf("revoke-list: expected -key and -key-id"))
 	}
-
 	revoked, err := collectRevokedIDs(*f.ids, *f.idsFile)
 	if err != nil {
-		return err
+		return commandError(stdout, *f.asJSON, err)
 	}
-
-	priv, err := issuer.LoadPrivateKey(*f.keyPath)
+	data, err := f.sign(revoked)
 	if err != nil {
-		return err
-	}
-	signer, err := issuer.NewSigner(*f.keyID, priv)
-	if err != nil {
-		return err
-	}
-
-	var env *license.RevocationEnvelope
-	if *f.v1 {
-		env, err = issuer.BuildRevocationList(signer, revoked) //nolint:staticcheck // -v1 intentionally emits a legacy v1 list
-	} else {
-		env, err = buildRevocationV2(signer, revoked, *f.listID, *f.sequence, *f.expiresAt, *f.ttl)
-	}
-	if err != nil {
-		return err
-	}
-	data, err := marshalIndentEnvelope(env)
-	if err != nil {
-		return err
+		return commandError(stdout, *f.asJSON, err)
 	}
 	if *f.out == "" {
 		return writeLine(stdout, string(data))
 	}
 	if err := writeFileNoClobber(*f.out, data, 0o644, *f.force); err != nil {
-		return err
+		return commandError(stdout, *f.asJSON, err)
+	}
+	if *f.asJSON {
+		return writeSignedSummary(stdout, "issued", *f.out, *f.keyID, *f.algorithm)
 	}
 	fprintf(stderr, "wrote revocation list -> %s (%d ids)\n", *f.out, len(revoked))
 	return nil
 }
 
-// buildRevocationV2 assembles a v2 revocation list from CLI flags, enforcing
-// that a sequence is present and exactly one expiry source is provided.
-func buildRevocationV2(signer *issuer.Signer, revoked []string, listID string, sequence uint64, expiresAt string, ttl time.Duration) (*license.RevocationEnvelope, error) {
-	if listID == "" {
-		return nil, &usageError{msg: "revoke-list: -list-id is required for v2 lists (use -v1 for a legacy list)"}
+func (f *revokeListFlags) sign(revoked []string) ([]byte, error) {
+	if *f.v1 {
+		if *f.algorithm != license.AlgorithmEd25519 {
+			return nil, usageErrorf("revoke-list: -v1 requires Ed25519")
+		}
+		return signLegacyRevocations(*f.keyID, *f.keyPath, revoked)
 	}
-	if sequence == 0 {
-		return nil, &usageError{msg: "revoke-list: -sequence is required for v2 lists (use -v1 for a legacy list)"}
+	if *f.listID == "" {
+		return nil, usageErrorf("revoke-list: -list-id is required unless -v1")
 	}
-	if expiresAt != "" && ttl > 0 {
-		return nil, &usageError{msg: "revoke-list: -expires-at and -ttl are mutually exclusive"}
+	if *f.sequence == 0 {
+		return nil, usageErrorf("revoke-list: -sequence is required unless -v1")
 	}
-	now := timeNow().UTC()
+	if *f.expiresAt != "" && *f.ttl != 0 {
+		return nil, usageErrorf("revoke-list: -expires-at and -ttl are mutually exclusive")
+	}
+	now := timeNow()
 	var exp time.Time
 	switch {
-	case expiresAt != "":
-		t, perr := time.Parse(time.RFC3339, expiresAt)
-		if perr != nil {
-			return nil, &usageError{msg: "revoke-list: invalid -expires-at (want RFC3339): " + perr.Error()}
+	case *f.expiresAt != "":
+		t, err := time.Parse(time.RFC3339, *f.expiresAt)
+		if err != nil {
+			return nil, &usageError{msg: "revoke-list: invalid -expires-at (want RFC3339)", err: err}
 		}
 		exp = t.UTC()
-	case ttl > 0:
-		exp = now.Add(ttl)
+	case *f.ttl > 0:
+		exp = now.Add(*f.ttl)
 	default:
-		return nil, &usageError{msg: "revoke-list: provide -expires-at or -ttl for v2 lists"}
+		return nil, usageErrorf("revoke-list: provide -expires-at or -ttl")
 	}
-	return issuer.BuildRevocationListV2(signer, issuer.RevocationListOptions{
-		ListID:     listID,
-		Sequence:   sequence,
+	signer, err := issuer.LoadDocumentSigner(*f.algorithm, *f.keyID, *f.keyPath)
+	if err != nil {
+		return nil, err
+	}
+	return signer.SignRevocations(issuer.RevocationListOptions{
+		ListID:     *f.listID,
+		Sequence:   *f.sequence,
 		IssuedAt:   now,
 		ExpiresAt:  exp,
 		RevokedIDs: revoked,
 	})
+}
+
+func signLegacyRevocations(id, path string, revoked []string) ([]byte, error) {
+	priv, err := issuer.LoadPrivateKey(path)
+	if err != nil {
+		return nil, err
+	}
+	signer, err := issuer.NewSigner(id, priv)
+	if err != nil {
+		return nil, err
+	}
+	env, err := issuer.BuildRevocationList(signer, revoked) //nolint:staticcheck // explicit -v1 compatibility only
+	if err != nil {
+		return nil, err
+	}
+	data, err := marshalIndentEnvelope(env)
+	if len(data)+1 > license.MaxRevocationFileSize {
+		return nil, license.ErrFileTooLarge
+	}
+	return data, err
 }
 
 func splitCSV(s string) []string {

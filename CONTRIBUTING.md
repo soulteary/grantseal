@@ -6,15 +6,17 @@ Thanks for your interest in improving grantseal.
 
 ## Ground rules
 
-- **Go 1.27.5, standard library only.** Do not add third-party dependencies. The
-  crypto surface is intentionally limited to `crypto/ed25519`, `crypto/rand`,
-  `crypto/sha256`, `crypto/hmac`, `crypto/subtle`, and `encoding/json`.
+- **Go 1.27.5, standard library only.** Do not add third-party dependencies. Use
+  `crypto/mldsa` and `crypto/ed25519` for the signature primitives and
+  `crypto/sha512` for the RFC 10073 composite prehash. Preserve domain
+  separation, canonical JSON, algorithm pinning and both verification checks.
+- Keep [v2](docs/enUS/protocol-v2.md) frozen. Test [v3](docs/enUS/protocol-v3.md)
+  separately. Include policy, wrong-purpose, key rotation and migration cases.
+  Replay both languages with `go test ./cmd/license-tool -run TestPostQuantumDocumentation`.
 - **Never commit private keys** or any secret. Tests must generate ephemeral
-  Ed25519 keys at runtime; `testdata/` may contain generated public keys or
-  fixtures produced by test code only.
+  keys at runtime. Store only public verification vectors and their provenance.
 - **Respect the isolation boundary.** Client-facing code lives in `pkg/`.
-  Private-key/signing logic lives in `internal/issuer` so it cannot be imported
-  by clients. Do not move signing into `pkg/`.
+  Private-key operations stay in `internal/issuer` and `internal/suite`. Do not move signing into `pkg/`.
 - **Keep the verifier fail-closed and panic-free.** Any new parsing/validation
   path must return a stable `license.Code` error, never panic.
 

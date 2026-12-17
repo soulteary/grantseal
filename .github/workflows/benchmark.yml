@@ -43,14 +43,14 @@ jobs:
             echo "runner_os: $(uname -s)"
             echo "runner_arch: $(uname -m)"
             echo "go_version: $(go version)"
-            echo "command: go test ./pkg/license ./pkg/fingerprint -run '^\$' -bench . -benchmem -count=5"
+            echo "command: go test ./pkg/license ./pkg/fingerprint ./internal/issuer -run '^\$' -bench . -benchmem -count=5"
             echo "started_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } | tee "$meta"
 
           start=$(date +%s)
           # Tee the full stdout to the raw artifact while still surfacing it in
           # the job log. No thresholds / gate: a regression here never fails.
-          go test ./pkg/license ./pkg/fingerprint \
+          go test ./pkg/license ./pkg/fingerprint ./internal/issuer \
             -run '^$' -bench . -benchmem -count=5 2>&1 | tee "$out"
           end=$(date +%s)
 
