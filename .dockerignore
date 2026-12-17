@@ -10,6 +10,7 @@ issuer-*.key
 # Issued / local license state.
 *.lic
 *.license
+*.request
 state/
 rollback.state
 

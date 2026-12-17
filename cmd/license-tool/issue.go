@@ -62,7 +62,7 @@ func cmdIssue(args []string, stdout, stderr io.Writer) error {
 	if flags.config == "" || *keyPath == "" {
 		return usageErrorf("issue: -config and -key are required")
 	}
-	keyID, req, err := loadIssueRequest(flags.config, flags.override)
+	keyID, req, err := loadIssueRequest(flags.config, flags.override, flags.request)
 	if err != nil {
 		return err
 	}
@@ -85,17 +85,18 @@ func cmdIssue(args []string, stdout, stderr io.Writer) error {
 }
 
 type issueFlags struct {
-	config, override string
+	config, override, request string
 }
 
 func (f *issueFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&f.config, "config", "", "path to issue-config.json (required)")
 	fs.StringVar(&f.override, "covered-max-version", "", "override version_constraint.covered_max_version (highest version still covered after maintenance lapses)")
-
+	fs.StringVar(&f.request, "request", "", "bind to a device request file")
 }
 
-// Check the complete configuration, including overrides, before key I/O.
-func loadIssueRequest(configPath, override string) (string, issuer.IssueRequest, error) {
+// loadIssueRequest is shared by lint, issue and batch. Check the complete
+// configuration (including overrides and the device request) before key I/O.
+func loadIssueRequest(configPath, override, requestPath string) (string, issuer.IssueRequest, error) {
 	data, err := readFileBounded(configPath, "config", license.MaxLicenseFileSize)
 	if err != nil {
 		return "", issuer.IssueRequest{}, fmt.Errorf("issue: %w", err)
@@ -109,6 +110,9 @@ func loadIssueRequest(configPath, override string) (string, issuer.IssueRequest,
 	}
 	req, err := cfg.toRequest()
 	if err != nil {
+		return "", issuer.IssueRequest{}, err
+	}
+	if err := bindDeviceRequest(&req, requestPath); err != nil {
 		return "", issuer.IssueRequest{}, err
 	}
 	// Use the same UTC instant for preflight and signing. This also keeps

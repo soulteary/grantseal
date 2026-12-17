@@ -27,7 +27,7 @@ func cmdLint(args []string, stdout, stderr io.Writer) error {
 		case fs.NArg() != 0:
 			err = usageErrorf("lint: unexpected positional argument")
 		default:
-			_, req, err = loadIssueRequest(flags.config, flags.override)
+			_, req, err = loadIssueRequest(flags.config, flags.override, flags.request)
 		}
 	}
 	if err != nil {

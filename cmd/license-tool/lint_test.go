@@ -106,6 +106,7 @@ func TestLintFlagsAndIO(t *testing.T) {
 		{[]string{"issue", "-config", path, "-key", "k", "unexpected"}, exitUsage},
 		{[]string{"lint", "-config", path, "-key", "k"}, exitUsage},
 		{[]string{"lint", "-config", path + ".missing"}, exitRuntime},
+		{[]string{"lint", "-config", path, "-request", path + ".missing"}, exitRuntime},
 		{[]string{"lint", "-config", path, "-covered-max-version", "1.2"}, exitUsage},
 	} {
 		out, errOut, exit := runCLI(tc.args...)
@@ -117,7 +118,7 @@ func TestLintFlagsAndIO(t *testing.T) {
 
 func TestIssueReusesPreflightTimeAndGeneratesIDs(t *testing.T) {
 	dir, priv, _ := newTestKeyPair(t, "k1")
-	keyID, req, err := loadIssueRequest(writeIssueConfig(t, dir, "k1"), "")
+	keyID, req, err := loadIssueRequest(writeIssueConfig(t, dir, "k1"), "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

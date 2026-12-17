@@ -131,6 +131,23 @@ version for the module; a bump of any surface below is reflected there.
     is a **breaking change**.
   - New flags default to preserving prior behavior.
 
+### Offline delivery and machine output
+
+The optional `-json` flag leaves default stdout unchanged. `CLI_USAGE` and
+`CLI_ERROR` describe command errors without a license code. They do not
+extend the `LICENSE_*` code set. Invalid issuer configuration (including
+unknown editions) now consistently exits 2. Earlier builds could return 1
+for some configuration errors. License rejection still exits 1.
+
+Device requests use their own unsigned `schema_version: 1`. Batch manifests
+are local inputs. Neither changes the signed v2 license or revocation format.
+See [the delivery guide](./docs/enUS/delivery.md).
+
+`-json` 为可选参数，默认标准输出保持原格式。未对应授权错误码的命令行错误使用
+`CLI_USAGE` 或 `CLI_ERROR`。签发配置错误统一返回 2，早期版本对部分配置错误返回 1。
+授权验证拒绝仍返回 1。设备申请文件独立使用 v1，批量清单仅用于签发端，
+已签名授权和撤销列表继续使用 v2。详见[交付指南](./docs/zhCN/delivery.md)。
+
 ## 4. Go API · Go 接口
 
 - Surface: exported identifiers under `pkg/...` (notably `pkg/license` and

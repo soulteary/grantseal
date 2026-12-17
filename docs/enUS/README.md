@@ -2,7 +2,7 @@
 
 [English](./README.md) | [中文文档](../zhCN/README.md) — back to the [project README](../../README.md)
 
-Related docs: [architecture](./architecture.md) · [quality & coverage](./quality.md) · [performance](./performance.md) · [security](../../SECURITY.md)
+Related docs: [architecture](./architecture.md) · [quality & coverage](./quality.md) · [performance](./performance.md) · [security](../../SECURITY.md) · [Offline delivery](./delivery.md)
 
 grantseal is an offline software licensing library and CLI built with
 Go 1.27.4 and **only the standard library**. It issues, verifies, and manages

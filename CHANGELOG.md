@@ -22,9 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Check orders with `lint`. Use `-json` for lint, version and verification.
-- Single-key clients can call `license.VerifyFile` with `license.Config`.
-  Configure per-manager edition defaults with `license.WithEditionFeatures`.
+- `lint` checks an order offline without a signing key. `verify`, `version`,
+  `lint`, `batch` and `diff` support opt-in JSON output.
+- `request` creates an unsigned device request. `issue -request` binds an
+  order to the reviewed device. `batch` stages a complete delivery from a
+  manifest. `renew` extends a subscription and `diff` compares verified payloads.
+- Go clients can use `license.VerifyFile`, `license.Config`,
+  `license.WithEditionFeatures` and `fingerprint.NewDeviceRequest`.
 
 ### Changed
 
@@ -32,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the same bytes used for signature verification. Updated local measurements
   are in [the benchmark report](docs/enUS/performance.md).
 - Build with Go 1.27.4. Keep the v2 license and revocation formats unchanged.
+
+本次更新修复快速开始、容器及撤销示例，增加签发预检、JSON 输出、设备申请、批量签发、
+订阅续期、授权对比和可定制的套餐功能。详见[离线交付指南](docs/zhCN/delivery.md)。
 
 ## [1.1.3] - 2026-10-22
 

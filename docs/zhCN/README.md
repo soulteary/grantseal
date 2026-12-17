@@ -2,7 +2,7 @@
 
 [English](../enUS/README.md) | [中文文档](./README.md) —— 返回[项目 README](../../README.md)
 
-相关文档：[架构](./architecture.md) · [质量与覆盖率](./quality.md) · [性能](./performance.md) · [安全](../../SECURITY.md)
+相关文档：[架构](./architecture.md) · [质量与覆盖率](./quality.md) · [性能](./performance.md) · [安全](../../SECURITY.md) · [离线交付](./delivery.md)
 
 grantseal 是使用 Go 1.27.4 **纯标准库**实现的离线软件授权库与 CLI。它负责签发、
 验证与管理基于 **Ed25519** 签名的授权文件，支持设备绑定、功能/额度门禁、带宽限期

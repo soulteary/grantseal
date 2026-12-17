@@ -1,0 +1,6 @@
+{
+  "items": [
+    {"config": "issue-config.json", "out": "subscription.lic"},
+    {"config": "scenarios/05-lifetime.json", "out": "lifetime.lic"}
+  ]
+}

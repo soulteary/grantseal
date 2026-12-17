@@ -58,7 +58,7 @@ model and limits.
 | `pkg/license`          | **Client-side** verification only. Public keys, signature checking, validation orchestration, fail-closed. **Never contains private keys.** |
 | `pkg/fingerprint`      | Cross-platform device fingerprint (Linux/macOS/Windows + fallback).  |
 | `internal/issuer`      | **Issuer-side** private-key logic (keygen, signing, issuing, revocation lists). Isolated via Go `internal/`. |
-| `cmd/license-tool`     | Issuer CLI: `keygen`, `public-key`, `lint`, `issue`, `verify`, `inspect`, `fingerprint`, `revoke-list`, `version`. |
+| `cmd/license-tool`     | Issuer CLI: `keygen`, `public-key`, `lint`, `request`, `issue`, `batch`, `renew`, `diff`, `verify`, `inspect`, `fingerprint`, `revoke-list`, `version`. |
 | `examples/`            | Client integration & batch-issue config examples. See [`examples/README.md`](./examples/README.md). |
 
 ### Quick start
@@ -80,6 +80,13 @@ go run ./cmd/license-tool issue -config examples/issue-config.json \
 go run ./cmd/license-tool verify -license customer.lic -pubkey ./_keys/k1-public.key \
   -product acme-app -version 1.4.0
 ```
+
+### Offline delivery
+
+Run `go run ./cmd/license-tool lint -json -config examples/issue-config.json`
+to check an order without a private key. See the [delivery guide](./docs/enUS/delivery.md)
+for device requests, batch issuance, renewal, comparisons and edition overrides.
+These commands require a build from this source tree until the next release.
 
 ### Minimal client integration
 
@@ -331,7 +338,7 @@ jq '.metadata.component.name, (.components // [] | length)' \
 | `pkg/license` | **客户端**验证（公钥、签名校验、校验编排、fail-closed），**绝不含私钥**。 |
 | `pkg/fingerprint` | 跨平台设备指纹（Linux/macOS/Windows + 回退）。 |
 | `internal/issuer` | **签发端**私钥逻辑（keygen、签名、签发、撤销列表），通过 Go `internal/` 隔离。 |
-| `cmd/license-tool` | 签发端 CLI：`keygen`、`public-key`、`lint`、`issue`、`verify`、`inspect`、`fingerprint`、`revoke-list`、`version`。 |
+| `cmd/license-tool` | 签发端 CLI：`keygen`、`public-key`、`lint`、`request`、`issue`、`batch`、`renew`、`diff`、`verify`、`inspect`、`fingerprint`、`revoke-list`、`version`。 |
 | `examples/` | 客户端集成与批量签发配置示例，见 [`examples/README.md`](./examples/README.md)。 |
 
 ### 快速开始
@@ -352,6 +359,12 @@ go run ./cmd/license-tool issue -config examples/issue-config.json \
 go run ./cmd/license-tool verify -license customer.lic -pubkey ./_keys/k1-public.key \
   -product acme-app -version 1.4.0
 ```
+
+### 离线交付
+
+运行 `go run ./cmd/license-tool lint -json -config examples/issue-config.json`
+即可在没有私钥的情况下检查订单。[离线交付指南](./docs/zhCN/delivery.md)
+包含设备申请、批量签发、续期、差异对比和自定义套餐示例。新命令发布前请从本分支构建。
 
 ### 最小客户端集成
 
