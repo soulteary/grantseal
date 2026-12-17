@@ -41,6 +41,12 @@ func CanonicalBytes(p *Payload) ([]byte, error) {
 // encodeCanonical writes v to buf as canonical JSON: object keys sorted,
 // no insignificant whitespace, HTML escaping disabled.
 func encodeCanonical(buf *bytes.Buffer, v any) error {
+	enc := json.NewEncoder(buf)
+	enc.SetEscapeHTML(false)
+	return encodeNode(buf, enc, v)
+}
+
+func encodeNode(buf *bytes.Buffer, enc *json.Encoder, v any) error {
 	switch val := v.(type) {
 	case map[string]any:
 		keys := make([]string, 0, len(val))
@@ -53,11 +59,11 @@ func encodeCanonical(buf *bytes.Buffer, v any) error {
 			if i > 0 {
 				buf.WriteByte(',')
 			}
-			if err := encodeString(buf, k); err != nil {
+			if err := encodeElement(buf, enc, k); err != nil {
 				return err
 			}
 			buf.WriteByte(':')
-			if err := encodeCanonical(buf, val[k]); err != nil {
+			if err := encodeNode(buf, enc, val[k]); err != nil {
 				return err
 			}
 		}
@@ -69,23 +75,21 @@ func encodeCanonical(buf *bytes.Buffer, v any) error {
 			if i > 0 {
 				buf.WriteByte(',')
 			}
-			if err := encodeCanonical(buf, item); err != nil {
+			if err := encodeNode(buf, enc, item); err != nil {
 				return err
 			}
 		}
 		buf.WriteByte(']')
 		return nil
 	default:
-		return encodeScalar(buf, v)
+		return encodeScalar(buf, enc, v)
 	}
 }
 
-// encodeScalar writes a JSON scalar (string, json.Number, bool, nil) without
-// HTML escaping, matching the object/array formatting above.
-func encodeScalar(buf *bytes.Buffer, v any) error {
+func encodeScalar(buf *bytes.Buffer, enc *json.Encoder, v any) error {
 	switch s := v.(type) {
 	case string:
-		return encodeString(buf, s)
+		return encodeElement(buf, enc, s)
 	case json.Number:
 		buf.WriteString(s.String())
 		return nil
@@ -100,34 +104,16 @@ func encodeScalar(buf *bytes.Buffer, v any) error {
 		buf.WriteString("null")
 		return nil
 	default:
-		// Fallback: use encoding/json for any unexpected scalar type.
-		enc := json.NewEncoder(buf)
-		enc.SetEscapeHTML(false)
-		b, err := json.Marshal(v)
-		if err != nil {
-			return err
-		}
-		buf.Write(bytes.TrimRight(b, "\n"))
-		return nil
+		return encodeElement(buf, enc, v)
 	}
 }
 
-// encodeString writes a JSON string with HTML escaping disabled.
-func encodeString(buf *bytes.Buffer, s string) error {
-	b, err := marshalStringNoHTMLEscape(s)
-	if err != nil {
+// A single encoder and destination are reused for one traversal. Encode adds
+// exactly one LF, outside the encoded string. Remove only this terminator.
+func encodeElement(buf *bytes.Buffer, enc *json.Encoder, value any) error {
+	if err := enc.Encode(value); err != nil {
 		return err
 	}
-	buf.Write(b)
+	buf.Truncate(buf.Len() - 1)
 	return nil
-}
-
-func marshalStringNoHTMLEscape(s string) ([]byte, error) {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(s); err != nil {
-		return nil, err
-	}
-	return bytes.TrimRight(b.Bytes(), "\n"), nil
 }

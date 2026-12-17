@@ -94,6 +94,12 @@ func (e *Envelope) DecodePayload() (*Payload, error) {
 	if err != nil {
 		return nil, err
 	}
+	return decodePayload(raw)
+}
+
+// decodePayload consumes the same canonical bytes already read by Verify.
+// DecodePayload also uses this path when called independently.
+func decodePayload(raw []byte) (*Payload, error) {
 	var p Payload
 	// The canonical payload is bounded by the license file size cap; reuse it
 	// here so an over-large embedded payload is rejected before struct decode.

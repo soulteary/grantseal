@@ -14,7 +14,7 @@ type customScalar struct {
 	B string `json:"b"`
 }
 
-// TestEncodeScalarBranches drives encodeScalar directly across all of its
+// TestEncodeScalarBranches drives the scalar encoder across all of its
 // explicit type switch arms plus the default fallback.
 func TestEncodeScalarBranches(t *testing.T) {
 	cases := []struct {
@@ -36,7 +36,7 @@ func TestEncodeScalarBranches(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			if err := encodeScalar(&buf, tc.in); err != nil {
+			if err := encodeCanonical(&buf, tc.in); err != nil {
 				t.Fatalf("encodeScalar(%v): unexpected error %v", tc.in, err)
 			}
 			if got := buf.String(); got != tc.want {
@@ -51,8 +51,8 @@ func TestEncodeScalarBranches(t *testing.T) {
 func TestEncodeScalarDefaultError(t *testing.T) {
 	var buf bytes.Buffer
 	// A channel is not JSON-marshalable; the default branch must surface the
-	// error from json.Marshal.
-	if err := encodeScalar(&buf, make(chan int)); err == nil {
+	// error from the JSON encoder.
+	if err := encodeCanonical(&buf, make(chan int)); err == nil {
 		t.Fatal("expected error for unmarshalable value, got nil")
 	}
 }

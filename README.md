@@ -2,7 +2,7 @@
 
 ![](.github/grantseal-banner.jpg)
 
-[![CI](https://github.com/soulteary/grantseal/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/soulteary/grantseal/actions/workflows/ci.yml) [![Release](https://github.com/soulteary/grantseal/actions/workflows/release.yml/badge.svg)](https://github.com/soulteary/grantseal/actions/workflows/release.yml) [![Go Report Card](./.github/goreportcard.svg)](./.github/goreportcard-report.md) [![Coverage](./.github/coverage.svg)](./.github/go-test-report.md) [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE) [![Go Version](https://img.shields.io/badge/go-1.27.3-00ADD8.svg)](https://go.dev/)
+[![CI](https://github.com/soulteary/grantseal/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/soulteary/grantseal/actions/workflows/ci.yml) [![Release](https://github.com/soulteary/grantseal/actions/workflows/release.yml/badge.svg)](https://github.com/soulteary/grantseal/actions/workflows/release.yml) [![Go Report Card](./.github/goreportcard.svg)](./.github/goreportcard-report.md) [![Coverage](./.github/coverage.svg)](./.github/go-test-report.md) [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE) [![Go Version](https://img.shields.io/badge/go-1.27.5-00ADD8.svg)](https://go.dev/)
 
 [English](#english) | [简体中文](#简体中文) — full docs: [English](./docs/enUS/README.md) | [中文文档](./docs/zhCN/README.md) — [Changelog](./CHANGELOG.md)
 
@@ -11,7 +11,7 @@
 ## English
 
 `grantseal` is an **offline software licensing** library and CLI written in
-Go 1.27.3 using **only the standard library** (`crypto/ed25519`, `crypto/rand`,
+Go 1.27.5 using **only the standard library** (`crypto/ed25519`, `crypto/rand`,
 `crypto/sha256`, `crypto/hmac`, `crypto/subtle`, `encoding/json`). No third-party
 dependencies. It issues Ed25519-signed licenses on the issuer side and verifies
 them client-side with a **fail-closed**, never-panicking verifier.
@@ -58,10 +58,14 @@ model and limits.
 | `pkg/license`          | **Client-side** verification only. Public keys, signature checking, validation orchestration, fail-closed. **Never contains private keys.** |
 | `pkg/fingerprint`      | Cross-platform device fingerprint (Linux/macOS/Windows + fallback).  |
 | `internal/issuer`      | **Issuer-side** private-key logic (keygen, signing, issuing, revocation lists). Isolated via Go `internal/`. |
-| `cmd/license-tool`     | Issuer CLI: `keygen`, `public-key`, `issue`, `verify`, `inspect`, `fingerprint`, `revoke-list`, `version`. |
+| `cmd/license-tool`     | Issuer CLI: `keygen`, `public-key`, `lint`, `request`, `issue`, `batch`, `renew`, `diff`, `verify`, `inspect`, `fingerprint`, `revoke-list`, `version`. |
 | `examples/`            | Client integration & batch-issue config examples. See [`examples/README.md`](./examples/README.md). |
 
 ### Quick start
+
+Run these commands from the repository root. The demo subscription starts at
+issuance and expires in 2099. Set your own expiry and maintenance dates before
+issuing a real license.
 
 ```bash
 # Issuer: generate a key pair into a gitignored dir (private key stays local).
@@ -77,6 +81,13 @@ go run ./cmd/license-tool verify -license customer.lic -pubkey ./_keys/k1-public
   -product acme-app -version 1.4.0
 ```
 
+### Offline delivery
+
+Run `go run ./cmd/license-tool lint -json -config examples/issue-config.json`
+to check an order without a private key. See the [delivery guide](./docs/enUS/delivery.md)
+for device requests, batch issuance, renewal, comparisons and edition overrides.
+These commands are available in v1.3.0 and later.
+
 ### Minimal client integration
 
 The client embeds only public keys and never touches the private key. Always
@@ -84,38 +95,39 @@ branch on the stable error code and provide a recovery path — do not ignore th
 error.
 
 ```go
-ring := license.NewKeyRing()
-_ = ring.AddPublicKeyBase64("k1", embeddedPublicKeyB64)
-
-mgr := license.NewManager(ring)
-res, err := mgr.LoadAndValidate("customer.lic", license.ValidationContext{
-    ProductID:      "acme-app",
-    ProductVersion: "1.4.0",
-})
-if err != nil {
-    switch license.CodeOf(err) {
-    case license.CodeExpired:
-        // prompt the user to renew; show the expiry date
-    case license.CodeDeviceMismatch:
-        // show a device request code and ask the user to re-bind
-    case license.CodeClockRollback:
-        // warn about the system clock; block time-bound features
-    default:
-        // treat as invalid; offer to re-import a license file
+func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
+    res, err := license.VerifyFile("customer.lic", license.Config{
+        KeyID: "k1", PublicKey: embeddedPublicKeyB64,
+        ProductID: "acme-app", Version: "1.4.0",
+    })
+    if err != nil {
+        switch license.CodeOf(err) {
+        case license.CodeExpired:
+            // prompt the user to renew; show the expiry date
+        case license.CodeDeviceMismatch:
+            // show a device request code and ask the user to re-bind
+        case license.CodeClockRollback:
+            // warn about the system clock; block time-bound features
+        default:
+            // treat as invalid; offer to re-import a license file
+        }
+        return err
     }
-    return
-}
 
-if err := res.RequireFeature("api"); err != nil {
-    // license.CodeOf(err) == license.CodeFeatureUnavailable
-    // (CodeFeatureDenied is a Go alias for the same wire code)
-}
-// Fail-closed seat enforcement: an undeclared "max_seats" limit yields
-// CodeLimitRequired (not silently unlimited). Use CheckLimit instead if you
-// want the lenient "undeclared == unlimited" behavior.
-if err := res.RequireLimit("max_seats", seatsInUse); err != nil {
-    // license.CodeOf(err) == license.CodeLimitExceeded / CodeLimitRequired /
-    // CodeInvalidLimits
+    if err := res.RequireFeature("api"); err != nil {
+        // license.CodeOf(err) == license.CodeFeatureUnavailable
+        // (CodeFeatureDenied is a Go alias for the same wire code)
+        return err
+    }
+    // Fail-closed seat enforcement: an undeclared "max_seats" limit yields
+    // CodeLimitRequired (not silently unlimited). Use CheckLimit instead if you
+    // want the lenient "undeclared == unlimited" behavior.
+    if err := res.RequireLimit("max_seats", seatsInUse); err != nil {
+        // license.CodeOf(err) == license.CodeLimitExceeded / CodeLimitRequired /
+        // CodeInvalidLimits
+        return err
+    }
+    return nil
 }
 ```
 
@@ -163,20 +175,17 @@ CI runs unit tests on Linux, macOS, and Windows, race detection on Linux, and a
 short fuzz target for envelope parsing. Coverage and benchmark results are
 generated from the referenced commit; see Quality and Performance for full detail.
 
-- **Coverage:** `go test ./... -covermode=atomic` reports the total statement
+- **Coverage:** `go test ./cmd/... ./internal/... ./pkg/... -covermode=atomic` reports the total statement
   coverage published from a single machine-readable source of truth
   ([`.github/go-test-report.json`](./.github/go-test-report.json)); the CI gate
-  is the floor of that measured total. The exact percentage and per-package
+  requires at least 93% overall and 88% per package. The exact percentage and per-package
   breakdown are generated into [`docs/enUS/quality.md`](./docs/enUS/quality.md)
   by `ci-recipes grantseal generate-quality-docs` (do not hand-edit), and the Coverage
   badge above is generated by CI from the same run.
-- **Performance:** on Apple M5 / darwin/arm64 / `go1.26.6`, in-memory validation
-  of the typical fixture measures ~`33904 ns/op`, `6072 B/op`, `41 allocs/op`;
-  in-memory signature verify ~`34552 ns/op`; envelope parse ~`2738 ns/op`
-  (median of `-count=5`). These numbers describe the recorded environment rather
-  than a cross-device guarantee. Full methodology and per-path results (with
-  environment and commit SHA) live in
-  [`docs/enUS/performance.md`](./docs/enUS/performance.md).
+- **Performance.** In seven paired runs on Apple M5 with Go 1.27.4,
+  `BenchmarkValidateMemory` went from 306 to 234 allocations and from 23,634
+  to 17,953 bytes per operation (medians). See the
+  [performance report](./docs/enUS/performance.md) for commands and timings.
 
 Verification has distinct cost/side-effect profiles depending on the path:
 
@@ -218,12 +227,11 @@ safety notes) see [`docs/enUS/README.md`](./docs/enUS/README.md#install--docker)
 
 ### Verify a release (supply chain)
 
-Every published release is signed and attested (SBOM + build provenance). The
-release workflow builds artifacts, verifies the exact bytes (archive/image
-allowlist, checksums, SBOM, binary smoke test) and only then publishes; the
-GitHub Release is promoted from a draft after verification passes. Releases are
-tagged with **annotated, signed tags**. You can independently verify what you
-download:
+The release workflow verifies the archives and images, signs the artifacts
+and publishes build provenance. Tag-driven runs promote a draft after
+verification. For a release created in the GitHub UI, wait for the
+[Release workflow](https://github.com/soulteary/grantseal/actions/workflows/release.yml)
+to succeed before downloading assets. Check the signatures and checksums below.
 
 ```bash
 # 0. Download the release assets you want to verify (archive, checksums,
@@ -285,7 +293,7 @@ jq '.metadata.component.name, (.components // [] | length)' \
 
 ## 简体中文
 
-`grantseal` 是使用 Go 1.27.3 **纯标准库**（`crypto/ed25519`、`crypto/rand`、
+`grantseal` 是使用 Go 1.27.5 **纯标准库**（`crypto/ed25519`、`crypto/rand`、
 `crypto/sha256`、`crypto/hmac`、`crypto/subtle`、`encoding/json`）实现的**离线软件
 授权**库与 CLI，不引入任何第三方依赖。它在签发端生成 Ed25519 签名的授权文件，在
 客户端以 **fail-closed**、对受支持入口返回错误而非 panic 的验证器进行校验。
@@ -329,10 +337,13 @@ jq '.metadata.component.name, (.components // [] | length)' \
 | `pkg/license` | **客户端**验证（公钥、签名校验、校验编排、fail-closed），**绝不含私钥**。 |
 | `pkg/fingerprint` | 跨平台设备指纹（Linux/macOS/Windows + 回退）。 |
 | `internal/issuer` | **签发端**私钥逻辑（keygen、签名、签发、撤销列表），通过 Go `internal/` 隔离。 |
-| `cmd/license-tool` | 签发端 CLI：`keygen`、`public-key`、`issue`、`verify`、`inspect`、`fingerprint`、`revoke-list`、`version`。 |
+| `cmd/license-tool` | 签发端 CLI：`keygen`、`public-key`、`lint`、`request`、`issue`、`batch`、`renew`、`diff`、`verify`、`inspect`、`fingerprint`、`revoke-list`、`version`。 |
 | `examples/` | 客户端集成与批量签发配置示例，见 [`examples/README.md`](./examples/README.md)。 |
 
 ### 快速开始
+
+请在仓库根目录运行下列命令。示例订阅从签发时起生效，2099 年到期。
+正式签发前，请按合同设置到期日和维护截止日。
 
 ```bash
 # 签发端:把密钥对生成到 gitignored 目录(私钥留在本地机器)。
@@ -348,43 +359,50 @@ go run ./cmd/license-tool verify -license customer.lic -pubkey ./_keys/k1-public
   -product acme-app -version 1.4.0
 ```
 
+### 离线交付
+
+运行 `go run ./cmd/license-tool lint -json -config examples/issue-config.json`
+即可在没有私钥的情况下检查订单。[离线交付指南](./docs/zhCN/delivery.md)
+包含设备申请、批量签发、续期、差异对比和自定义套餐示例。新增命令从 v1.3.0 开始提供。
+
 ### 最小客户端集成
 
 客户端只内置公钥，绝不接触私钥。务必根据稳定错误码分支处理并提供恢复路径——不要
 忽略错误。
 
 ```go
-ring := license.NewKeyRing()
-_ = ring.AddPublicKeyBase64("k1", embeddedPublicKeyB64)
-
-mgr := license.NewManager(ring)
-res, err := mgr.LoadAndValidate("customer.lic", license.ValidationContext{
-    ProductID:      "acme-app",
-    ProductVersion: "1.4.0",
-})
-if err != nil {
-    switch license.CodeOf(err) {
-    case license.CodeExpired:
-        // 引导用户续期，并展示到期日
-    case license.CodeDeviceMismatch:
-        // 展示设备申请码，请用户重新绑定
-    case license.CodeClockRollback:
-        // 提示系统时钟异常，禁用与时间相关的功能
-    default:
-        // 判为无效；引导重新导入许可文件
+func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
+    res, err := license.VerifyFile("customer.lic", license.Config{
+        KeyID: "k1", PublicKey: embeddedPublicKeyB64,
+        ProductID: "acme-app", Version: "1.4.0",
+    })
+    if err != nil {
+        switch license.CodeOf(err) {
+        case license.CodeExpired:
+            // 引导用户续期，并展示到期日
+        case license.CodeDeviceMismatch:
+            // 展示设备申请码，请用户重新绑定
+        case license.CodeClockRollback:
+            // 提示系统时钟异常，禁用与时间相关的功能
+        default:
+            // 判为无效；引导重新导入许可文件
+        }
+        return err
     }
-    return
-}
 
-if err := res.RequireFeature("api"); err != nil {
-    // license.CodeOf(err) == license.CodeFeatureUnavailable
-    // （CodeFeatureDenied 是同一 wire code 的 Go 别名）
-}
-// 席位配额 fail-closed：未声明 "max_seats" 会返回 CodeLimitRequired（而非静默无限制）。
-// 若需要“未声明即无限制”的宽松语义，请改用 CheckLimit。
-if err := res.RequireLimit("max_seats", seatsInUse); err != nil {
-    // license.CodeOf(err) == license.CodeLimitExceeded / CodeLimitRequired /
-    // CodeInvalidLimits
+    if err := res.RequireFeature("api"); err != nil {
+        // license.CodeOf(err) == license.CodeFeatureUnavailable
+        // （CodeFeatureDenied 是同一 wire code 的 Go 别名）
+        return err
+    }
+    // 席位配额 fail-closed：未声明 "max_seats" 会返回 CodeLimitRequired（而非静默无限制）。
+    // 若需要“未声明即无限制”的宽松语义，请改用 CheckLimit。
+    if err := res.RequireLimit("max_seats", seatsInUse); err != nil {
+        // license.CodeOf(err) == license.CodeLimitExceeded / CodeLimitRequired /
+        // CodeInvalidLimits
+        return err
+    }
+    return nil
 }
 ```
 
@@ -434,16 +452,13 @@ if err := res.RequireLimit("max_seats", seatsInUse); err != nil {
 CI 在 Linux、macOS 和 Windows 上运行测试，在 Linux 上执行竞态检测，并对授权信封解析
 执行短时 fuzz。覆盖率与性能数据详见《质量说明》与《性能基准》。
 
-- **覆盖率：** `go test ./... -covermode=atomic` 的总语句覆盖率来自唯一机器可读事实来源
-  （[`.github/go-test-report.json`](./.github/go-test-report.json)），CI 门禁取该实测
-  总覆盖率的向下取整。具体百分比与分包细节由 `ci-recipes grantseal generate-quality-docs`
+- **覆盖率：** `go test ./cmd/... ./internal/... ./pkg/... -covermode=atomic` 的总语句覆盖率来自唯一机器可读事实来源
+  （[`.github/go-test-report.json`](./.github/go-test-report.json)），CI 要求总覆盖率至少 93%，
+  各包至少 88%。具体百分比与分包细节由 `ci-recipes grantseal generate-quality-docs`
   生成到 [`docs/zhCN/quality.md`](./docs/zhCN/quality.md)（请勿手工编辑），顶部
   Coverage 徽章由 CI 基于同一次运行生成。
-- **性能：** 在 Apple M5 / darwin/arm64 / `go1.26.6` 环境中，典型授权样本的纯内存完整
-  校验约为 `33904 ns/op`、`6072 B/op`、`41 allocs/op`；纯内存验签约 `34552 ns/op`；
-  信封解析约 `2738 ns/op`（`-count=5` 中位数）。该结果用于说明测试环境中的实现成本，
-  不承诺所有设备获得相同数值。完整方法与各路径结果（含环境与 commit SHA）见
-  [`docs/zhCN/performance.md`](./docs/zhCN/performance.md)。
+- **性能。** 在 Apple M5、Go 1.27.4 上交替运行七轮，完整内存校验每次分配对象数的中位数
+  从 306 降至 234，分配字节数从 23,634 降至 17,953。详见[性能报告](./docs/zhCN/performance.md)。
 
 验证在不同路径上有各异的开销与副作用：
 
@@ -481,10 +496,9 @@ docker pull soulteary/grantseal:latest
 
 ### 校验发布产物（供应链）
 
-每个发布产物都经过签名与证明（SBOM + 构建 provenance）。发布流水线先构建产物，
-再对同一批 bytes 做校验（归档/镜像白名单、校验和、SBOM、二进制冒烟测试），全部通过后
-才发布；GitHub Release 会在校验通过后由草稿（draft）晋升为正式发布。发布使用
-**带注释且签名的 tag**。你可以独立校验下载的内容：
+发布流程会校验归档和镜像，对产物签名并生成构建证明。推送标签时，流程在校验通过后
+发布草稿。从 GitHub 网页创建版本时，请等待 [Release 工作流](https://github.com/soulteary/grantseal/actions/workflows/release.yml)
+成功后再下载产物，按下列步骤验证签名和校验和。
 
 ```bash
 # 0. 从发布页下载要校验的产物（归档、checksums、各自的 cosign 签名/证书、SBOM）：

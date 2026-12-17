@@ -4,78 +4,58 @@
 
 Related docs: [README](./README.md) · [architecture](./architecture.md) · [quality & coverage](./quality.md) · [security](../../SECURITY.md)
 
-> **Note.** The numbers below were recorded by hand from a benchmark run on the
-> specific commit and machine listed under **Environment of record**; they are
-> **not** automatically backfilled into this doc. The
-> [`.github/workflows/benchmark.yml`](../../.github/workflows/benchmark.yml)
-> workflow is manually triggered (`workflow_dispatch`) plus a low-frequency
-> weekly `schedule`, never runs on pull requests, sets **no** performance gate,
-> and does **not** write back to the default branch. It runs
-> `go test ... -bench . -benchmem -count=5` and uploads the full raw stdout plus
-> environment metadata (commit SHA, runner OS/arch, `go version`, the exact
-> command, and run duration) as a downloadable **artifact**; fetch it from the
-> workflow run's *Artifacts* section to obtain fresh evidence. Do not confuse
-> this with the `ci.yml` smoke benchmark (a `-benchtime=1x` build/execute check,
-> also not a gate). Benchmark results reflect a single machine and are **not** a
-> cross-device guarantee. Any `<!-- FILL: ... -->` marker or `TBD` is a
-> placeholder — do not treat placeholders as measured values.
+## Measurement setup
 
-## Environment of record
+On 2026-12-17, the [baseline](https://github.com/soulteary/grantseal/commit/928b7b2f7fb4664f1a876dee642592bf40fa5b6c)
+and [the updated build](https://github.com/soulteary/grantseal/commit/1f9345469bd33204bcdf14c5046d71ebb5e23f2a) ran on Apple M5, macOS ARM64 and Go 1.27.4. Each build ran
+seven times, alternating which build ran first. The table gives medians per
+metric. Full in-memory validation allocated 24.0% fewer bytes and 23.5%
+fewer objects. Latency varied substantially across runs (105–416 µs before
+and 97–823 µs after). Measure on your target device before relying on timings.
 
-- Date (UTC): 2026-08-21
-- Go version: `go1.26.6`
-- OS / arch: `darwin/arm64`
-- CPU: Apple M5 (10 cores)
-- Command: `go test ./pkg/license ./pkg/fingerprint -run '^$' -bench . -benchmem -count=5`
-- `-count`: `5` (values below are the median of 5 runs)
+Run the following once per round from each checkout.
 
-## What each path includes
-
-The four cost/side-effect profiles from the README map to these benchmarks:
-
-1. **In-memory signature verify only** — `BenchmarkVerifySignature`. Ed25519
-   verification over pre-decoded canonical bytes. No disk I/O, no policy checks.
-2. **Full policy validation** — `BenchmarkValidateMemory`. Signature verify plus
-   enum/time/device/version policy over in-memory input. Excludes file I/O.
-3. **File load + rollback state persistence** — measured separately where noted;
-   includes reading the license file and reading/writing the anti-rollback
-   state file (disk I/O), so results depend on the filesystem.
-4. **Device fingerprint collection** — `BenchmarkFingerprintCanonicalization`
-   uses injected fixed components to stay independent of the host hardware; it
-   measures normalization + canonicalization + hashing, **not** platform
-   hardware collection (which is I/O-bound and host-specific).
-
-## Results — `pkg/license`
+```bash
+go test ./pkg/license -run '^$' -bench '^Benchmark(ValidateMemory|VerifySignature|CanonicalBytes|ParseEnvelope)$' -benchmem -benchtime=500ms -cpu=1 -count=1
+```
 
 | Benchmark | ns/op | B/op | allocs/op |
-| --------- | ----- | ---- | --------- |
-| `BenchmarkParseEnvelope` | `2738` | `3248` | `13` |
-| `BenchmarkVerifySignature` | `34552` | `5696` | `37` |
-| `BenchmarkValidateMemory` | `33904` | `6072` | `41` |
-| `BenchmarkValidateWithRevocation/0` | `34105` | `6072` | `41` |
-| `BenchmarkValidateWithRevocation/100` | `33867` | `6072` | `41` |
-| `BenchmarkValidateWithRevocation/10000` | `39976` | `6072` | `41` |
-| `BenchmarkCanonicalBytes/small` | `6297` | `7624` | `132` |
-| `BenchmarkCanonicalBytes/large` | `211142` | `289807` | `4986` |
-| `BenchmarkCachedResult` (parallel) | `100.2` | `0` | `0` |
-| `BenchmarkKeyRingLookup/1` | `17.96` | `0` | `0` |
-| `BenchmarkKeyRingLookup/10` | `18.91` | `0` | `0` |
-| `BenchmarkKeyRingLookup/100` | `19.75` | `0` | `0` |
+| --- | ---: | ---: | ---: |
+| `BenchmarkParseEnvelope` | 10546 → 10386 | 6544 → 6544 | 40 → 40 |
+| `BenchmarkVerifySignature` | 163301 → 152709 | 23258 → 17609 | 302 → 232 |
+| `BenchmarkValidateMemory` | 156798 → 145696 | 23634 → 17953 | 306 → 234 |
+| `BenchmarkCanonicalBytes/small` | 35846 → 26865 | 11153 → 5888 | 180 → 109 |
+| `BenchmarkCanonicalBytes/large` | 1364949 → 1032435 | 429455 → 244257 | 6871 → 4390 |
 
-## Results — `pkg/fingerprint`
+`BenchmarkVerifySignature` calls `Manager.Inspect`, including envelope parsing,
+signature verification, payload decoding and canonical equality checks.
+`BenchmarkValidateMemory` also evaluates policy. Canonicalization now reuses
+one encoder per traversal and verification decodes the payload from the
+bytes already used for signature verification. These benchmarks exclude
+hardware collection, file reads and persistent rollback state.
+
+## Other operations
+
+These independent medians use five runs on the updated build with default
+parallelism. CPU settings differ from the paired table. The fingerprint
+benchmark uses fixed components and revocation lists are loaded before timing.
+
+```bash
+go test ./pkg/license ./pkg/fingerprint -run '^$' -bench . -benchmem -count=5 -benchtime=450ms
+```
 
 | Benchmark | ns/op | B/op | allocs/op |
-| --------- | ----- | ---- | --------- |
-| `BenchmarkFingerprintCanonicalization` | `763.9` | `1216` | `23` |
+| --- | ---: | ---: | ---: |
+| `BenchmarkValidateWithRevocation/entries=0` | 74946 | 18004 | 234 |
+| `BenchmarkValidateWithRevocation/entries=100` | 73117 | 18010 | 234 |
+| `BenchmarkValidateWithRevocation/entries=10000` | 93054 | 18033 | 234 |
+| `BenchmarkCachedResult` | 148.7 | 0 | 0 |
+| `BenchmarkKeyRingLookup/keys=1` | 54.25 | 32 | 1 |
+| `BenchmarkKeyRingLookup/keys=10` | 49.07 | 32 | 1 |
+| `BenchmarkKeyRingLookup/keys=100` | 55.29 | 32 | 1 |
+| `BenchmarkFingerprintCanonicalization` | 1532 | 1216 | 23 |
+| `BenchmarkFingerprintCanonicalizationSizes/components=1` | 847.4 | 208 | 8 |
+| `BenchmarkFingerprintCanonicalizationSizes/components=4` | 1844 | 1008 | 19 |
+| `BenchmarkFingerprintCanonicalizationSizes/components=16` | 4106 | 2608 | 35 |
 
-The fingerprint package also reports a size sweep
-(`BenchmarkFingerprintCanonicalizationSizes/components={1,4,16}`): median
-`149.5` / `523.4` / `2049` ns/op respectively, using injected fixed components.
-
-## Headline numbers (README)
-
-Two or three of the above are surfaced in the README once measured:
-
-- In-memory verify: `~34.6 us/op` (`BenchmarkVerifySignature`, `34552 ns/op`)
-- Full policy validation: `~33.9 us/op` (`BenchmarkValidateMemory`, `33904 ns/op`)
-- Envelope parse: `~2.7 us/op` (`BenchmarkParseEnvelope`, `2738 ns/op`)
+The [weekly benchmark workflow](../../.github/workflows/benchmark.yml) uploads raw results and environment metadata without enforcing a latency threshold.

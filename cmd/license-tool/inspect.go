@@ -3,10 +3,7 @@ package main
 import (
 	"encoding/json"
 	"flag"
-	"fmt"
 	"io"
-
-	"github.com/soulteary/grantseal/pkg/license"
 )
 
 func cmdInspect(args []string, stdout, stderr io.Writer) error {
@@ -21,28 +18,7 @@ func cmdInspect(args []string, stdout, stderr io.Writer) error {
 	if *licPath == "" || *pubPath == "" {
 		return usageErrorf("inspect: -license and -pubkey are required")
 	}
-	licData, err := readFileBounded(*licPath, "license", license.MaxLicenseFileSize)
-	if err != nil {
-		return fmt.Errorf("inspect: %w", err)
-	}
-	pubB64, err := readPublicKeyFile(*pubPath)
-	if err != nil {
-		return err
-	}
-	kid := *keyID
-	if kid == "" {
-		env, perr := license.ParseEnvelope(licData)
-		if perr != nil {
-			return perr
-		}
-		kid = env.KeyID
-	}
-	ring := license.NewKeyRing()
-	if err := ring.AddPublicKeyBase64(kid, pubB64); err != nil {
-		return err
-	}
-	mgr := license.NewManager(ring)
-	payload, err := mgr.Inspect(licData)
+	payload, err := readVerifiedPayload(*licPath, *pubPath, *keyID)
 	if err != nil {
 		return err
 	}

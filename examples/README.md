@@ -20,7 +20,7 @@ bash examples/run-scenarios.sh
 
 The script will:
 
-1. `keygen` on demand if keys are missing (reusing existing `keys/k1-*.key`);
+1. `keygen` on demand if keys are missing (reusing existing `examples/out/keys/k1-*.key`);
 2. `issue` each config into `examples/out/`;
 3. build a revocation list `examples/out/revocation.lic` (revoking
    `lic_demo_revoked`);
@@ -89,8 +89,8 @@ wait until after expiry, then verify**":
 - at issue time, `expires_at` is set to a **near-future** time (placeholder
   `__EXPIRES_AT__` replaced by the script at runtime with `now +
   SHORT_TTL_SECONDS`, default 8s) so it passes static validation;
-- `verify` is run with `-clock-skew 2s`; the script then `sleep`s until
-  `now > expires_at + 2s`;
+- the script waits until `now > expires_at + 2s` before running
+  `verify -clock-skew 2s`.
 - `02-grace.json` has a large `grace_period_days` (still within the window) →
   `status=grace`;
 - `03-expired.json` has `grace_period_days=0` (past hard expiry) →
@@ -152,7 +152,7 @@ bash examples/run-scenarios.sh
 
 脚本会:
 
-1. 缺失密钥时自动 `keygen`(已有 `keys/k1-*.key` 则复用);
+1. 缺失密钥时自动 `keygen`(已有 `examples/out/keys/k1-*.key` 则复用);
 2. 逐个 `issue` 到 `examples/out/`;
 3. 生成吊销列表 `examples/out/revocation.lic`(吊销 `lic_demo_revoked`);
 4. 按场景带不同 `verify` 参数跑校验,并断言实际结果 == 预期;
@@ -200,7 +200,7 @@ bash examples/run-scenarios.sh
 
 - 签发时把 `expires_at` 设为"签发后不久"的**将来**时间(占位符 `__EXPIRES_AT__`
   由脚本在运行时替换为 `now + SHORT_TTL_SECONDS`,默认 8s),从而通过静态校验;
-- `verify` 时传 `-clock-skew 2s`,脚本随后 `sleep` 到 `now > expires_at + 2s` 再执行;
+- 脚本等待至 `now > expires_at + 2s`，再执行 `verify -clock-skew 2s`。
 - `02-grace.json` 的 `grace_period_days` 很大(仍在宽限窗口内)→ `status=grace`;
 - `03-expired.json` 的 `grace_period_days=0`(已过硬到期)→ `code=LICENSE_EXPIRED`。
 - 两者共用同一份短有效期,**合并为一次等待**,避免重复等待。

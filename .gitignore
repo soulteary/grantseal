@@ -21,6 +21,7 @@ _keys/
 # Local license state / issued licenses
 *.lic
 *.license
+*.request
 /state/
 rollback.state
 

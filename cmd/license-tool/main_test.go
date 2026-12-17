@@ -45,7 +45,7 @@ func TestRunExitZero(t *testing.T) {
 // which run classifies as success (exit 0). The flag package writes its own
 // usage text to the injected stderr; run adds no "error:" diagnostic.
 func TestRunSubcommandHelpExitZero(t *testing.T) {
-	for _, sub := range []string{"keygen", "public-key", "issue", "verify", "inspect", "fingerprint", "revoke-list", "version"} {
+	for _, sub := range []string{"keygen", "public-key", "issue", "verify", "inspect", "fingerprint", "revoke-list", "version", "lint", "request", "batch", "renew", "diff"} {
 		for _, flag := range []string{"-h", "--help"} {
 			out, errOut, code := runCLI(sub, flag)
 			if code != exitOK {
@@ -91,7 +91,7 @@ func TestRunUsageErrorsExitTwo(t *testing.T) {
 		{"bad number sequence", []string{"revoke-list", "-key", privPath, "-key-id", "k1", "-sequence", "not-a-number"}},
 
 		// Malformed user input parsed by the command body -> usage (2).
-		{"bad RFC3339 expires-at", []string{"revoke-list", "-key", privPath, "-key-id", "k1", "-ids", "lic_a", "-sequence", "1", "-expires-at", "nope"}},
+		{"bad RFC3339 expires-at", []string{"revoke-list", "-key", privPath, "-key-id", "k1", "-ids", "lic_a", "-list-id", "acme", "-sequence", "1", "-expires-at", "nope"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

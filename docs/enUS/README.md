@@ -2,10 +2,10 @@
 
 [English](./README.md) | [中文文档](../zhCN/README.md) — back to the [project README](../../README.md)
 
-Related docs: [architecture](./architecture.md) · [quality & coverage](./quality.md) · [performance](./performance.md) · [security](../../SECURITY.md)
+Related docs: [architecture](./architecture.md) · [quality & coverage](./quality.md) · [performance](./performance.md) · [security](../../SECURITY.md) · [Offline delivery](./delivery.md)
 
 grantseal is an offline software licensing library and CLI built with
-Go 1.27.3 and **only the standard library**. It issues, verifies, and manages
+Go 1.27.5 and **only the standard library**. It issues, verifies, and manages
 Ed25519-signed licenses with device binding, feature/limit gating, expiry with
 grace periods, clock-rollback detection, and signed revocation lists. Its goal
 is to raise the cost of forgery and offline tampering — not to make software
@@ -35,7 +35,7 @@ Runnable examples and multi-scenario issue/verify configs live in
 | `schema_version`     | Only `2` is accepted; unknown versions rejected.           |
 | `license_id`         | Unique, crypto-random when issued.                         |
 | `serial_number`      | Human-friendly grouped serial.                             |
-| `product_id`         | Must match the client's product when provided.             |
+| `product_id`         | Required. Must match the expected product by default.             |
 | `customer_id/name`   | Customer identity.                                         |
 | `edition`            | `trial`/`basic`/`professional`/`enterprise` (whitelist).   |
 | `license_type`       | `trial`/`subscription`/`lifetime` (whitelist). `trial` and `subscription` **require** `expires_at`; `lifetime` **must not** carry `expires_at` and never expires. |
@@ -58,21 +58,16 @@ standard-alphabet Base64 (with `+`/`/`) is rejected to avoid ambiguous parsing.
 
 ## Verification flow
 
-1. Read file (≤ 64 KiB) → 2. parse envelope → 3. check algorithm `Ed25519` →
-4. resolve `key_id` in the ring (enabled/not revoked/in window) →
-5. verify signature over canonical payload → 6. check payload `key_id` and
-schema → **7. anti-rollback (state loaded/checked/saved only *after* the
-signature is proven authentic, so forged input cannot pollute the trusted-time
-high-water mark)** → 8. enum whitelist + `license_type` time semantics →
-9. revocation → 10. time (not_before / expiry / grace) → 11. device binding →
-12. product/version → 13. return a **read-only** `ValidationResult`.
-
-If the anti-rollback state file is corrupt, the policy is fail-closed by
-`license_type`: `trial`/`subscription` are rejected
-(`LICENSE_STATE_INTEGRITY_FAILURE`), while `lifetime` (time-independent) is
-tolerated and reset. Any failure is **fail-closed** with a stable `LICENSE_*`
-code; malformed input returns an error on every supported entry point instead
-of panicking (continuously fuzz/race verified in CI).
+1. Read the license (up to 64 KiB) and check the expected product is set.
+2. Parse the envelope and verify its Ed25519 signature. Check the signed
+   payload's key ID, the key's validity at issuance and the canonical encoding.
+3. Validate the schema, fields, issuance time, revocation, product ID,
+   activation time, version and device binding. Determine expiry and grace.
+4. When a rollback store is configured, check and persist its state only for
+   valid or in-grace trials and subscriptions. A corrupt state file returns
+   `LICENSE_STATE_INTEGRITY_FAILURE`. Lifetime licenses leave the file untouched.
+5. Return a read-only `ValidationResult`. Branch on the stable `LICENSE_*` code
+   for any error.
 
 ## Issue config
 
@@ -83,7 +78,7 @@ scenario-specific variants. Fields:
 
 - **`key_id`** *(required)* — ID of the signing key; must match the private key
   passed to `issue` and is recorded in the envelope. Example: `"k1"`.
-- **`product_id`** *(recommended)* — Product this license is for; the client
+- **`product_id`** *(required)* — Product this license is for; the client
   rejects a mismatch with `LICENSE_PRODUCT_MISMATCH`. Example: `"acme-app"`.
 - **`customer_id`** — Stable customer identifier. Example: `"cust_00042"`.
 - **`customer_name`** — Human-friendly customer name. Example:
@@ -121,6 +116,10 @@ scenario-specific variants. Fields:
 
 ## CLI usage
 
+Run from the repository root. The example uses a subscription that starts when
+issued and expires in 2099. Set your actual expiry and maintenance dates for
+production.
+
 ```bash
 # Generate a key pair into a gitignored dir (private key stays local, mode 0600).
 # ./_keys is gitignored; never commit a private key.
@@ -144,11 +143,10 @@ go run ./cmd/license-tool inspect -license customer.lic -pubkey ./_keys/k1-publi
 go run ./cmd/license-tool fingerprint -namespace acme-app -json
 go run ./cmd/license-tool fingerprint -namespace acme-app -request-code
 
-# Build a signed revocation list (v2: -sequence is required, plus -ttl or
-# -expires-at). The sequence is a monotonically increasing publication counter
-# the client tracks as a high-water mark to reject replayed older lists.
+# Keep the same -list-id across updates and increment -sequence each time.
+# A v2 list also requires either -ttl or -expires-at.
 go run ./cmd/license-tool revoke-list -key ./_keys/k1-private.key -key-id k1 \
-  -ids lic_abc,lic_def -sequence 1 -ttl 8760h -out revoked.json
+  -ids lic_abc,lic_def -list-id acme-revocation -sequence 1 -ttl 8760h -out revoked.json
 
 # Print the license-tool version
 go run ./cmd/license-tool version
@@ -175,31 +173,36 @@ brew install soulteary/tap/grantseal
 > an image — and keep it on a trusted issuer machine.
 
 ```bash
-# Issuer: generate a key pair into a host directory, then keep it off the image.
-# ./_keys is gitignored; never commit or bake in a private key.
-docker run --rm -v "$PWD/_keys:/work/_keys" soulteary/grantseal:latest \
-  keygen -key-id k1 -out-dir /work/_keys
+# Use separate host directories for the keys and the issued license.
+mkdir -p examples/out/docker/keys examples/out/docker/licenses
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD/examples/out/docker/keys:/work/keys" \
+  soulteary/grantseal:latest \
+  keygen -key-id k1 -out-dir /work/keys
 
-# Issue a license with a read-only mounted private key
-docker run --rm \
-  -v "$PWD/_keys:/work/_keys:ro" \
-  -v "$PWD:/work" \
+# Mount only the signing key and the config as read-only inputs.
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD/examples/out/docker/keys/k1-private.key:/work/keys/k1-private.key:ro" \
+  -v "$PWD/examples/issue-config.json:/work/examples/issue-config.json:ro" \
+  -v "$PWD/examples/out/docker/licenses:/work/licenses" \
   soulteary/grantseal:latest \
   issue -config /work/examples/issue-config.json \
-  -key /work/_keys/k1-private.key -out /work/customer.lic
+  -key /work/keys/k1-private.key -out /work/licenses/customer.lic
 
-# Client-side verification only needs the public key (-product is required to
-# scope validation to a specific product_id)
-docker run --rm -v "$PWD:/work" soulteary/grantseal:latest \
-  verify -license /work/customer.lic -pubkey /work/_keys/k1-public.key -product acme-app
+# Verify with the public key and the version required by the example license.
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD/examples/out/docker/licenses/customer.lic:/work/licenses/customer.lic:ro" \
+  -v "$PWD/examples/out/docker/keys/k1-public.key:/work/keys/k1-public.key:ro" \
+  soulteary/grantseal:latest \
+  verify -license /work/licenses/customer.lic -pubkey /work/keys/k1-public.key \
+  -product acme-app -version 1.4.0
 ```
 
 ## Verify a release (supply chain)
 
-Releases are signed and attested. The release pipeline builds artifacts,
-verifies the exact bytes (archive/image allowlist, checksums, SBOM, binary smoke
-test), then publishes — the GitHub Release is promoted from a draft only after
-verification passes, and tags are annotated/signed. Verify what you download:
+Tag-driven releases promote a draft after verification. For releases created
+through the GitHub UI, wait for the [Release workflow](https://github.com/soulteary/grantseal/actions/workflows/release.yml)
+to complete before downloading. Verify the signed checksums and provenance below.
 
 ```bash
 # Keyless signature over checksums.txt (then check your archive's SHA-256).
@@ -227,39 +230,47 @@ jq '.metadata.component.name' grantseal_<version>_<os>_<arch>.tar.gz.sbom.cdx.js
 ## Client integration (library)
 
 ```go
-ring := license.NewKeyRing()
-_ = ring.AddPublicKeyBase64("k1", embeddedPublicKeyB64)
+func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
+    ring := license.NewKeyRing()
+    if err := ring.AddPublicKeyBase64("k1", embeddedPublicKeyB64); err != nil {
+        return err
+    }
 
-mgr := license.NewManager(ring)
-res, err := mgr.LoadAndValidate("customer.lic", license.ValidationContext{
-    ProductID:      "acme-app",
-    ProductVersion: "1.4.0",
-})
-if err != nil {
-    // license.CodeOf(err) yields a stable LICENSE_* code for UX
-    return
-}
+    mgr := license.NewManager(ring)
+    res, err := mgr.LoadAndValidate("customer.lic", license.ValidationContext{
+        ProductID:      "acme-app",
+        ProductVersion: "1.4.0",
+    })
+    if err != nil {
+        // license.CodeOf(err) yields a stable LICENSE_* code for UX
+        return err
+    }
 
-// Read-only result facade for gating:
-if err := res.RequireFeature("api"); err != nil {
-    // license.CodeOf(err) == license.CodeFeatureUnavailable ("LICENSE_FEATURE_UNAVAILABLE")
-    // (CodeFeatureDenied is a Go alias resolving to the same wire code)
+    // Read-only result facade for gating:
+    if err := res.RequireFeature("api"); err != nil {
+        // license.CodeOf(err) == license.CodeFeatureUnavailable ("LICENSE_FEATURE_UNAVAILABLE")
+        // (CodeFeatureDenied is a Go alias resolving to the same wire code)
+        return err
+    }
+    if err := res.CheckLimit("max_seats", seatsInUse); err != nil {
+        // license.CodeOf(err) == license.CodeLimitExceeded ("LICENSE_LIMIT_EXCEEDED")
+        // Note: an undeclared limit key is treated as UNLIMITED (returns nil).
+        return err
+    }
+    // Fail-closed alternative: RequireLimit rejects an undeclared key with
+    // CodeLimitRequired and a negative current with CodeInvalidLimits.
+    if err := res.RequireLimit("max_seats", seatsInUse); err != nil {
+        // license.CodeOf(err) == CodeLimitExceeded / CodeLimitRequired / CodeInvalidLimits
+        return err
+    }
+    _ = res.GetEdition()        // Edition
+    _ = res.GetExpiration()     // *time.Time (nil for lifetime)
+    _ = res.GetRemainingDays()  // -1 (license.PerpetualRemainingDays) for lifetime
+    _ = res.RemainingTime()     // time.Duration
+    _ = res.KeyID()             // verified signing key id
+    _ = res.DeviceMatched()     // device binding satisfied?
+    return nil
 }
-if err := res.CheckLimit("max_seats", seatsInUse); err != nil {
-    // license.CodeOf(err) == license.CodeLimitExceeded ("LICENSE_LIMIT_EXCEEDED")
-    // Note: an undeclared limit key is treated as UNLIMITED (returns nil).
-}
-// Fail-closed alternative: RequireLimit rejects an undeclared key with
-// CodeLimitRequired and a negative current with CodeInvalidLimits.
-if err := res.RequireLimit("max_seats", seatsInUse); err != nil {
-    // license.CodeOf(err) == CodeLimitExceeded / CodeLimitRequired / CodeInvalidLimits
-}
-_ = res.GetEdition()        // Edition
-_ = res.GetExpiration()     // *time.Time (nil for lifetime)
-_ = res.GetRemainingDays()  // -1 (license.PerpetualRemainingDays) for lifetime
-_ = res.RemainingTime()     // time.Duration
-_ = res.KeyID()             // verified signing key id
-_ = res.DeviceMatched()     // device binding satisfied?
 ```
 
 ### Result facade & error codes
