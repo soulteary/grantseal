@@ -70,10 +70,12 @@
 ## Fuzz 策略
 
 - Fuzz target（`pkg/license`）：`FuzzParseEnvelope`、`FuzzCanonicalBytes`、
-  `FuzzLoadRevocationList`、`FuzzRollbackStateLoad`。
+  `FuzzLoadRevocationList`、`FuzzRollbackStateLoad`、`FuzzV3License` 和 `FuzzV3RevocationList`。
+- [v3 用例](../../pkg/license/v3_fuzz_test.go) 使用公开固定样本逐一验证各项策略，
+  覆盖载荷变动、签名截断及混合签名中任一分量变动。
 - 语料与临时 fuzz 文件**不**提交到仓库。
 
-每次 push/PR 会对全部四个 target 各短时 smoke（`.github/workflows/ci.yml` 中的矩阵
+每次提交 PR 或推送到主分支时，CI 对各目标执行短时测试（`.github/workflows/ci.yml` 中的矩阵
 job，每个 `-fuzztime=30s`）以确保其可编译、可执行。定时工作流
 （`.github/workflows/fuzz-nightly.yml`）会运行更长的 campaign（每 target
 `-fuzztime=10m`），并把发现的 crash 语料作为构建产物归档，便于复现。

@@ -4,14 +4,49 @@
 
 Related docs: [README](./README.md) · [architecture](./architecture.md) · [quality & coverage](./quality.md) · [security](../../SECURITY.md)
 
-## Post-quantum benchmarks
+## Post-quantum benchmarks on Linux AMD64
+
+On 2026-12-17 a [GitHub Actions runner](https://github.com/soulteary/grantseal/actions/runs/50092741259)
+ran Ubuntu 26.04.1 LTS on an Intel Xeon 6975P-C with Go 1.27.5 and GOMAXPROCS 4.
+Commit [`f1b0a4a`](https://github.com/soulteary/grantseal/commit/f1b0a4a31850c910b1585a40b6d17c541769cc3c) has the same Go sources as v1.4.0.
+The [raw results](../benchmarks/2026-12-17-linux-amd64.txt) include five runs of six benchmarks for each of five suites.
+Each metric is the median of five runs. Parentheses give the lowest and highest run averages.
+
+```bash
+go test ./pkg/license ./pkg/fingerprint ./internal/issuer -run '^$' -bench . -benchmem -count=5
+```
+
+Single operations show **ns/op · B/op · allocs/op**. Signing and verification use parsed keys and a 512-byte message.
+Full validation uses 381 bytes of canonical claims, a fixed clock and `LegacyCompatible`. It includes signature verification, parsing, canonical comparison and policy checks.
+
+| Suite | Key generation | Signing | Verification | Full validation (range) |
+| --- | ---: | ---: | ---: | ---: |
+| Ed25519 | 13390 · 144 · 3 | 17983 · 64 · 1 | 39300 · 0 · 0 | 65798 (65665–65968) · 18026 · 248 |
+| ML-DSA-44 | 133598 · 196656 · 3 | 311247 · 2704 · 2 | 89256 · 0 · 0 | 135816 (134982–136386) · 44304 · 264 |
+| ML-DSA-65 | 226263 · 196656 · 3 | 513481 · 3472 · 2 | 141550 · 0 · 0 | 197721 (197002–197836) · 65714 · 266 |
+| ML-DSA-87 | 309225 · 196656 · 3 | 572494 · 4880 · 2 | 230482 · 0 · 0 | 293563 (293176–296950) · 72119 · 266 |
+| Hybrid | 242487 · 196752 · 5 | 528833 · 8464 · 4 | 181574 · 128 · 1 | 240016 (239391–241778) · 65878 · 267 |
+
+Each batch processes 16 licenses serially. Cells show **licenses/s · bytes allocated per batch · allocations per batch**.
+The in-memory benchmarks exclude disk I/O, device discovery, revocation lists and persistent rollback state.
+
+| Suite | Batch issuance | Batch validation |
+| --- | ---: | ---: |
+| Ed25519 | 30625 · 171793 · 2049 | 15079 · 288253 · 3975 |
+| ML-DSA-44 | 2907 · 469539 · 2131 | 7269 · 710009 · 4261 |
+| ML-DSA-65 | 1776 · 679212 · 2196 | 5013 · 1052457 · 4295 |
+| ML-DSA-87 | 1575 · 851599 · 2197 | 3349 · 1155007 · 4296 |
+| Hybrid | 1739 · 759682 · 2228 | 4083 · 1055245 · 4311 |
+
+The shared runner and the Apple M5 below differ in load and measurement duration.
+Repeat the benchmarks on the target device under controlled conditions before setting latency budgets.
+
+## Post-quantum benchmarks on macOS ARM64
 
 On 2026-12-17 we compared main at `e12292b` with [`3870925`](https://github.com/soulteary/grantseal/commit/3870925d4d6d8a235fcf098dd3a9984d2d843440) (same source tree as local `62c0e51`) on one Apple M5,
 macOS 26.5.1 (darwin/arm64), Go 1.27.5. The benchmarks ran serially with the
 default GOMAXPROCS of 10. Each benchmark result is the median of five runs for that
-metric. Ranges show the minimum and maximum run averages. AMD64, other ARM64
-devices and other operating systems were unmeasured. Cross-builds do not
-count as measurements.
+metric. Ranges show the minimum and maximum run averages. This ARM64 series covers the Apple M5 only. Industrial ARM64 devices remain unmeasured. Cross-builds do not count as measurements.
 
 With the same claims and compatibility policy, full in-memory validation
 took 190.7 µs with Ed25519, 398.1 µs with ML-DSA-65 and 580.4 µs with the

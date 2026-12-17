@@ -1,0 +1,166 @@
+source: https://github.com/soulteary/grantseal/actions/runs/50092741259/job/154443037477
+subset: BenchmarkLicenseSuites
+commit_sha: f1b0a4a31850c910b1585a40b6d17c541769cc3c
+runner_os: Linux
+runner_arch: x86_64
+go_version: go version go1.27.5 linux/amd64
+command: go test ./pkg/license ./pkg/fingerprint ./internal/issuer -run '^$' -bench . -benchmem -count=5
+started_at: 2026-12-17T15:47:37Z
+finished_at: 2026-12-17T15:52:39Z
+duration_seconds: 302
+image: Ubuntu 26.04.1 LTS (20261214.36.1)
+goos: linux
+goarch: amd64
+pkg: github.com/soulteary/grantseal/internal/issuer
+cpu: Intel(R) Xeon(R) 6975P-C
+
+BenchmarkLicenseSuites/ed25519/Keygen-4  	   89132	     13392 ns/op	        32.00 public-B	        32.00 seed-B	     144 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ed25519/Keygen-4  	   89838	     13390 ns/op	        32.00 public-B	        32.00 seed-B	     144 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ed25519/Keygen-4  	   89428	     13400 ns/op	        32.00 public-B	        32.00 seed-B	     144 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ed25519/Keygen-4  	   89166	     13390 ns/op	        32.00 public-B	        32.00 seed-B	     144 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ed25519/Keygen-4  	   89755	     13387 ns/op	        32.00 public-B	        32.00 seed-B	     144 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ed25519/Sign-4    	   66630	     17977 ns/op	        64.00 signature-B	      64 B/op	       1 allocs/op
+BenchmarkLicenseSuites/ed25519/Sign-4    	   66501	     18028 ns/op	        64.00 signature-B	      64 B/op	       1 allocs/op
+BenchmarkLicenseSuites/ed25519/Sign-4    	   66746	     17969 ns/op	        64.00 signature-B	      64 B/op	       1 allocs/op
+BenchmarkLicenseSuites/ed25519/Sign-4    	   66667	     17991 ns/op	        64.00 signature-B	      64 B/op	       1 allocs/op
+BenchmarkLicenseSuites/ed25519/Sign-4    	   66722	     17983 ns/op	        64.00 signature-B	      64 B/op	       1 allocs/op
+BenchmarkLicenseSuites/ed25519/Verify-4  	   30656	     39092 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ed25519/Verify-4  	   30571	     39185 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ed25519/Verify-4  	   30550	     39323 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ed25519/Verify-4  	   30567	     39300 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ed25519/Verify-4  	   30428	     39320 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ed25519/Validate-4         	   18142	     65968 ns/op	       381.0 claims-B	       678.0 license-B	     49023 max-claims-B	        45.00 private-file-B	        45.00 public-file-B	   18025 B/op	     248 allocs/op
+BenchmarkLicenseSuites/ed25519/Validate-4         	   18208	     65726 ns/op	       381.0 claims-B	       678.0 license-B	     49023 max-claims-B	        45.00 private-file-B	        45.00 public-file-B	   18024 B/op	     248 allocs/op
+BenchmarkLicenseSuites/ed25519/Validate-4         	   18258	     65665 ns/op	       381.0 claims-B	       678.0 license-B	     49023 max-claims-B	        45.00 private-file-B	        45.00 public-file-B	   18027 B/op	     248 allocs/op
+BenchmarkLicenseSuites/ed25519/Validate-4         	   18193	     65887 ns/op	       381.0 claims-B	       678.0 license-B	     49023 max-claims-B	        45.00 private-file-B	        45.00 public-file-B	   18026 B/op	     248 allocs/op
+BenchmarkLicenseSuites/ed25519/Validate-4         	   18220	     65798 ns/op	       381.0 claims-B	       678.0 license-B	     49023 max-claims-B	        45.00 private-file-B	        45.00 public-file-B	   18027 B/op	     248 allocs/op
+BenchmarkLicenseSuites/ed25519/Issue16-4          	    2278	    522171 ns/op	     30641 licenses/s	  171785 B/op	    2049 allocs/op
+BenchmarkLicenseSuites/ed25519/Issue16-4          	    2268	    521989 ns/op	     30652 licenses/s	  171793 B/op	    2049 allocs/op
+BenchmarkLicenseSuites/ed25519/Issue16-4          	    2252	    522444 ns/op	     30625 licenses/s	  171779 B/op	    2049 allocs/op
+BenchmarkLicenseSuites/ed25519/Issue16-4          	    2301	    523220 ns/op	     30580 licenses/s	  171800 B/op	    2049 allocs/op
+BenchmarkLicenseSuites/ed25519/Issue16-4          	    2289	    522563 ns/op	     30618 licenses/s	  171807 B/op	    2049 allocs/op
+BenchmarkLicenseSuites/ed25519/Validate16-4       	    1126	   1061818 ns/op	     15068 licenses/s	  288215 B/op	    3975 allocs/op
+BenchmarkLicenseSuites/ed25519/Validate16-4       	    1130	   1060741 ns/op	     15084 licenses/s	  288234 B/op	    3975 allocs/op
+BenchmarkLicenseSuites/ed25519/Validate16-4       	    1123	   1061005 ns/op	     15080 licenses/s	  288299 B/op	    3975 allocs/op
+BenchmarkLicenseSuites/ed25519/Validate16-4       	    1123	   1061234 ns/op	     15077 licenses/s	  288266 B/op	    3975 allocs/op
+BenchmarkLicenseSuites/ed25519/Validate16-4       	    1120	   1061073 ns/op	     15079 licenses/s	  288253 B/op	    3975 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Keygen-4         	    8181	    133598 ns/op	      1312 public-B	        32.00 seed-B	  196656 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Keygen-4         	    9166	    132384 ns/op	      1312 public-B	        32.00 seed-B	  196656 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Keygen-4         	    9319	    132878 ns/op	      1312 public-B	        32.00 seed-B	  196656 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Keygen-4         	    8772	    136405 ns/op	      1312 public-B	        32.00 seed-B	  196656 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Keygen-4         	    8113	    137221 ns/op	      1312 public-B	        32.00 seed-B	  196656 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Sign-4           	    3627	    312786 ns/op	      2420 signature-B	    2704 B/op	       2 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Sign-4           	    3582	    311247 ns/op	      2420 signature-B	    2704 B/op	       2 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Sign-4           	    3686	    308400 ns/op	      2420 signature-B	    2704 B/op	       2 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Sign-4           	    3651	    303799 ns/op	      2420 signature-B	    2704 B/op	       2 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Sign-4           	    4150	    314249 ns/op	      2420 signature-B	    2704 B/op	       2 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Verify-4         	   13438	     89279 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Verify-4         	   13440	     89256 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Verify-4         	   13456	     89147 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Verify-4         	   13440	     89259 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Verify-4         	   13462	     89150 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Validate-4       	    8304	    136386 ns/op	       381.0 claims-B	      3880 license-B	     46620 max-claims-B	        76.00 private-file-B	      1783 public-file-B	   44308 B/op	     264 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Validate-4       	    8286	    135103 ns/op	       381.0 claims-B	      3880 license-B	     46620 max-claims-B	        76.00 private-file-B	      1783 public-file-B	   44304 B/op	     264 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Validate-4       	    8566	    135996 ns/op	       381.0 claims-B	      3880 license-B	     46620 max-claims-B	        76.00 private-file-B	      1783 public-file-B	   44311 B/op	     264 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Validate-4       	    8601	    134982 ns/op	       381.0 claims-B	      3880 license-B	     46620 max-claims-B	        76.00 private-file-B	      1783 public-file-B	   44300 B/op	     264 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Validate-4       	    8460	    135816 ns/op	       381.0 claims-B	      3880 license-B	     46620 max-claims-B	        76.00 private-file-B	      1783 public-file-B	   44301 B/op	     264 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Issue16-4        	     214	   5567454 ns/op	      2874 licenses/s	  469539 B/op	    2131 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Issue16-4        	     219	   5435002 ns/op	      2944 licenses/s	  469578 B/op	    2131 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Issue16-4        	     222	   5322935 ns/op	      3006 licenses/s	  469687 B/op	    2131 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Issue16-4        	     216	   5503253 ns/op	      2907 licenses/s	  469496 B/op	    2131 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Issue16-4        	     212	   5604044 ns/op	      2855 licenses/s	  469500 B/op	    2131 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Validate16-4     	     540	   2204564 ns/op	      7258 licenses/s	  710142 B/op	    4261 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Validate16-4     	     549	   2198521 ns/op	      7278 licenses/s	  709933 B/op	    4260 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Validate16-4     	     538	   2203668 ns/op	      7261 licenses/s	  710009 B/op	    4261 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Validate16-4     	     544	   2198663 ns/op	      7277 licenses/s	  709941 B/op	    4260 allocs/op
+BenchmarkLicenseSuites/ml-dsa-44/Validate16-4     	     546	   2201075 ns/op	      7269 licenses/s	  710069 B/op	    4261 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Keygen-4         	    5160	    226263 ns/op	      1952 public-B	        32.00 seed-B	  196656 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Keygen-4         	    5338	    224825 ns/op	      1952 public-B	        32.00 seed-B	  196656 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Keygen-4         	    5415	    225325 ns/op	      1952 public-B	        32.00 seed-B	  196656 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Keygen-4         	    5356	    227854 ns/op	      1952 public-B	        32.00 seed-B	  196656 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Keygen-4         	    5247	    228245 ns/op	      1952 public-B	        32.00 seed-B	  196656 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Sign-4           	    2185	    504999 ns/op	      3309 signature-B	    3472 B/op	       2 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Sign-4           	    2037	    520076 ns/op	      3309 signature-B	    3472 B/op	       2 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Sign-4           	    2450	    516167 ns/op	      3309 signature-B	    3472 B/op	       2 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Sign-4           	    2185	    499353 ns/op	      3309 signature-B	    3472 B/op	       2 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Sign-4           	    2289	    513481 ns/op	      3309 signature-B	    3472 B/op	       2 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Verify-4         	    8350	    141550 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Verify-4         	    8485	    141680 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Verify-4         	    8386	    141609 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Verify-4         	    8424	    141214 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Verify-4         	    8373	    141394 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Validate-4       	    5878	    197836 ns/op	       381.0 claims-B	      5064 license-B	     45732 max-claims-B	        76.00 private-file-B	      2635 public-file-B	   65712 B/op	     266 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Validate-4       	    5949	    197781 ns/op	       381.0 claims-B	      5064 license-B	     45732 max-claims-B	        76.00 private-file-B	      2635 public-file-B	   65713 B/op	     266 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Validate-4       	    5995	    197002 ns/op	       381.0 claims-B	      5064 license-B	     45732 max-claims-B	        76.00 private-file-B	      2635 public-file-B	   65714 B/op	     266 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Validate-4       	    5928	    197059 ns/op	       381.0 claims-B	      5064 license-B	     45732 max-claims-B	        76.00 private-file-B	      2635 public-file-B	   65714 B/op	     266 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Validate-4       	    5805	    197721 ns/op	       381.0 claims-B	      5064 license-B	     45732 max-claims-B	        76.00 private-file-B	      2635 public-file-B	   65715 B/op	     266 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Issue16-4        	     134	   8970777 ns/op	      1784 licenses/s	  679416 B/op	    2196 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Issue16-4        	     130	   9155171 ns/op	      1748 licenses/s	  679212 B/op	    2195 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Issue16-4        	     134	   8966110 ns/op	      1784 licenses/s	  679208 B/op	    2196 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Issue16-4        	     134	   9017265 ns/op	      1774 licenses/s	  679115 B/op	    2196 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Issue16-4        	     133	   9006890 ns/op	      1776 licenses/s	  679217 B/op	    2196 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Validate16-4     	     372	   3188252 ns/op	      5018 licenses/s	 1052633 B/op	    4296 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Validate16-4     	     374	   3191529 ns/op	      5013 licenses/s	 1052391 B/op	    4295 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Validate16-4     	     375	   3190842 ns/op	      5014 licenses/s	 1052457 B/op	    4295 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Validate16-4     	     370	   3218493 ns/op	      4971 licenses/s	 1052398 B/op	    4295 allocs/op
+BenchmarkLicenseSuites/ml-dsa-65/Validate16-4     	     366	   3242660 ns/op	      4934 licenses/s	 1052530 B/op	    4295 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Keygen-4         	    3769	    309095 ns/op	      2592 public-B	        32.00 seed-B	  196656 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Keygen-4         	    3790	    309225 ns/op	      2592 public-B	        32.00 seed-B	  196656 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Keygen-4         	    3810	    310186 ns/op	      2592 public-B	        32.00 seed-B	  196656 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Keygen-4         	    3889	    307739 ns/op	      2592 public-B	        32.00 seed-B	  196656 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Keygen-4         	    3792	    309428 ns/op	      2592 public-B	        32.00 seed-B	  196656 B/op	       3 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Sign-4           	    2116	    571678 ns/op	      4627 signature-B	    4880 B/op	       2 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Sign-4           	    2031	    567232 ns/op	      4627 signature-B	    4880 B/op	       2 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Sign-4           	    1870	    577407 ns/op	      4627 signature-B	    4880 B/op	       2 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Sign-4           	    2091	    572494 ns/op	      4627 signature-B	    4880 B/op	       2 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Sign-4           	    1946	    583578 ns/op	      4627 signature-B	    4880 B/op	       2 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Verify-4         	    5164	    231050 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Verify-4         	    5140	    231583 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Verify-4         	    5194	    230482 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Verify-4         	    5204	    229772 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Verify-4         	    5172	    230191 ns/op	       0 B/op	       0 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Validate-4       	    3868	    296950 ns/op	       381.0 claims-B	      6824 license-B	     44412 max-claims-B	        76.00 private-file-B	      3487 public-file-B	   72135 B/op	     266 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Validate-4       	    4054	    294067 ns/op	       381.0 claims-B	      6824 license-B	     44412 max-claims-B	        76.00 private-file-B	      3487 public-file-B	   72123 B/op	     266 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Validate-4       	    4084	    293563 ns/op	       381.0 claims-B	      6824 license-B	     44412 max-claims-B	        76.00 private-file-B	      3487 public-file-B	   72113 B/op	     266 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Validate-4       	    4027	    293176 ns/op	       381.0 claims-B	      6824 license-B	     44412 max-claims-B	        76.00 private-file-B	      3487 public-file-B	   72119 B/op	     266 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Validate-4       	    4011	    293393 ns/op	       381.0 claims-B	      6824 license-B	     44412 max-claims-B	        76.00 private-file-B	      3487 public-file-B	   72119 B/op	     266 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Issue16-4        	     100	  10159470 ns/op	      1575 licenses/s	  851238 B/op	    2196 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Issue16-4        	      99	  10260994 ns/op	      1559 licenses/s	  851599 B/op	    2198 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Issue16-4        	     120	   9924904 ns/op	      1612 licenses/s	  851408 B/op	    2196 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Issue16-4        	     100	  10011631 ns/op	      1598 licenses/s	  851666 B/op	    2198 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Issue16-4        	     100	  10420873 ns/op	      1535 licenses/s	  851664 B/op	    2197 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Validate16-4     	     249	   4777759 ns/op	      3349 licenses/s	 1155045 B/op	    4296 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Validate16-4     	     250	   4768134 ns/op	      3356 licenses/s	 1154832 B/op	    4295 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Validate16-4     	     249	   4801989 ns/op	      3332 licenses/s	 1155163 B/op	    4297 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Validate16-4     	     252	   4767381 ns/op	      3356 licenses/s	 1154850 B/op	    4295 allocs/op
+BenchmarkLicenseSuites/ml-dsa-87/Validate16-4     	     250	   4795278 ns/op	      3337 licenses/s	 1155007 B/op	    4296 allocs/op
+BenchmarkLicenseSuites/hybrid/Keygen-4            	    4690	    242487 ns/op	      1984 public-B	        64.00 seed-B	  196752 B/op	       5 allocs/op
+BenchmarkLicenseSuites/hybrid/Keygen-4            	    4971	    242440 ns/op	      1984 public-B	        64.00 seed-B	  196752 B/op	       5 allocs/op
+BenchmarkLicenseSuites/hybrid/Keygen-4            	    4785	    242938 ns/op	      1984 public-B	        64.00 seed-B	  196752 B/op	       5 allocs/op
+BenchmarkLicenseSuites/hybrid/Keygen-4            	    4998	    242797 ns/op	      1984 public-B	        64.00 seed-B	  196752 B/op	       5 allocs/op
+BenchmarkLicenseSuites/hybrid/Keygen-4            	    4930	    241925 ns/op	      1984 public-B	        64.00 seed-B	  196752 B/op	       5 allocs/op
+BenchmarkLicenseSuites/hybrid/Sign-4              	    2402	    528833 ns/op	      3373 signature-B	    8464 B/op	       4 allocs/op
+BenchmarkLicenseSuites/hybrid/Sign-4              	    2445	    535581 ns/op	      3373 signature-B	    8464 B/op	       4 allocs/op
+BenchmarkLicenseSuites/hybrid/Sign-4              	    2515	    519126 ns/op	      3373 signature-B	    8464 B/op	       4 allocs/op
+BenchmarkLicenseSuites/hybrid/Sign-4              	    2265	    528258 ns/op	      3373 signature-B	    8464 B/op	       4 allocs/op
+BenchmarkLicenseSuites/hybrid/Sign-4              	    2515	    538362 ns/op	      3373 signature-B	    8464 B/op	       4 allocs/op
+BenchmarkLicenseSuites/hybrid/Verify-4            	    6453	    181573 ns/op	     128 B/op	       1 allocs/op
+BenchmarkLicenseSuites/hybrid/Verify-4            	    6510	    181574 ns/op	     128 B/op	       1 allocs/op
+BenchmarkLicenseSuites/hybrid/Verify-4            	    6591	    181415 ns/op	     128 B/op	       1 allocs/op
+BenchmarkLicenseSuites/hybrid/Verify-4            	    6541	    181848 ns/op	     128 B/op	       1 allocs/op
+BenchmarkLicenseSuites/hybrid/Verify-4            	    6471	    182808 ns/op	     128 B/op	       1 allocs/op
+BenchmarkLicenseSuites/hybrid/Validate-4          	    4934	    240016 ns/op	       381.0 claims-B	      5165 license-B	     45657 max-claims-B	       133.0 private-file-B	      2692 public-file-B	   65888 B/op	     267 allocs/op
+BenchmarkLicenseSuites/hybrid/Validate-4          	    4971	    239811 ns/op	       381.0 claims-B	      5165 license-B	     45657 max-claims-B	       133.0 private-file-B	      2692 public-file-B	   65876 B/op	     267 allocs/op
+BenchmarkLicenseSuites/hybrid/Validate-4          	    4966	    239391 ns/op	       381.0 claims-B	      5165 license-B	     45657 max-claims-B	       133.0 private-file-B	      2692 public-file-B	   65877 B/op	     267 allocs/op
+BenchmarkLicenseSuites/hybrid/Validate-4          	    4894	    240515 ns/op	       381.0 claims-B	      5165 license-B	     45657 max-claims-B	       133.0 private-file-B	      2692 public-file-B	   65893 B/op	     267 allocs/op
+BenchmarkLicenseSuites/hybrid/Validate-4          	    4976	    241778 ns/op	       381.0 claims-B	      5165 license-B	     45657 max-claims-B	       133.0 private-file-B	      2692 public-file-B	   65878 B/op	     267 allocs/op
+BenchmarkLicenseSuites/hybrid/Issue16-4           	     130	   9270873 ns/op	      1726 licenses/s	  759720 B/op	    2228 allocs/op
+BenchmarkLicenseSuites/hybrid/Issue16-4           	     133	   9178795 ns/op	      1743 licenses/s	  759529 B/op	    2227 allocs/op
+BenchmarkLicenseSuites/hybrid/Issue16-4           	     128	   9184651 ns/op	      1742 licenses/s	  759803 B/op	    2228 allocs/op
+BenchmarkLicenseSuites/hybrid/Issue16-4           	     129	   9358157 ns/op	      1710 licenses/s	  759581 B/op	    2228 allocs/op
+BenchmarkLicenseSuites/hybrid/Issue16-4           	     129	   9200414 ns/op	      1739 licenses/s	  759682 B/op	    2228 allocs/op
+BenchmarkLicenseSuites/hybrid/Validate16-4        	     302	   3913712 ns/op	      4088 licenses/s	 1055240 B/op	    4311 allocs/op
+BenchmarkLicenseSuites/hybrid/Validate16-4        	     304	   3928326 ns/op	      4073 licenses/s	 1055245 B/op	    4311 allocs/op
+BenchmarkLicenseSuites/hybrid/Validate16-4        	     303	   3941656 ns/op	      4059 licenses/s	 1055231 B/op	    4311 allocs/op
+BenchmarkLicenseSuites/hybrid/Validate16-4        	     303	   3919124 ns/op	      4083 licenses/s	 1055503 B/op	    4312 allocs/op
+BenchmarkLicenseSuites/hybrid/Validate16-4        	     306	   3918223 ns/op	      4083 licenses/s	 1055426 B/op	    4312 allocs/op

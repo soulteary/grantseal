@@ -65,6 +65,6 @@ ML-DSA-65 使用 `L` 作为上下文验证 `R`，[RFC 8032 Ed25519](https://www.
 
 ## 跨语言验证
 
-[固定样本](../../pkg/license/testdata/v3/) 包含一套历史 Ed25519 文件及四套 v3 文件，只含公钥。每套给出验证时间、规范 UTF-8、`M` 的 Base64URL、授权和撤销该授权的列表。在指定时间，无列表时结果应为 `LICENSE_OK`，加入列表后为 `LICENSE_REVOKED`。[Go 测试](../../pkg/license/v3_vectors_test.go) 覆盖四种策略。[可选 Python 脚本](../../pkg/license/testdata/v3/verify.py) 从样本独立重建输入，再调用 OpenSSL 验证各组件。该脚本仅供核对样本，不能用于业务授权。
+[固定样本](../../pkg/license/testdata/v3/) 包含一套历史 Ed25519 文件及四套 v3 文件，只含公钥。每套给出验证时间、规范 UTF-8、`M` 的 Base64URL、授权和撤销该授权的列表。在指定时间，无列表时结果应为 `LICENSE_OK`，加入列表后为 `LICENSE_REVOKED`。[Go 测试](../../pkg/license/v3_vectors_test.go) 覆盖四种策略。[Python 脚本](../../pkg/license/testdata/v3/verify.py) 独立重建输入并调用 OpenSSL 验证各签名分量。macOS CI 加上 `--live`，构建 Go CLI，生成临时密钥，并为每个 v3 套件现场签发和验证一份授权与一份撤销列表。该检查仅覆盖编码和签名，业务授权仍须执行客户端策略。
 
 Grantseal 自行定义文件封装和业务策略。[RFC 9955](https://www.rfc-editor.org/rfc/rfc9955.html) 属于混合签名的信息性资料。[FIPS 205](https://doi.org/10.6028/NIST.FIPS.205) 定义另一类签名 SLH-DSA，本版本未实现。项目未宣称具备 X.509 证书互操作能力、模块认证或独立审计结论。

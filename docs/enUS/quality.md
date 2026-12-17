@@ -80,10 +80,12 @@ Newly added test files in this change:
 ## Fuzz strategy
 
 - Fuzz targets (`pkg/license`): `FuzzParseEnvelope`, `FuzzCanonicalBytes`,
-  `FuzzLoadRevocationList`, `FuzzRollbackStateLoad`.
+  `FuzzLoadRevocationList`, `FuzzRollbackStateLoad`, `FuzzV3License` and `FuzzV3RevocationList`.
+- The [v3 cases](../../pkg/license/v3_fuzz_test.go) run fixed public vectors through each policy.
+  They cover changes to signed claims, truncation and edits to either component of a composite signature.
 - Corpus and temporary fuzz files are **not** committed to the repository.
 
-Every push/PR smoke-runs all four targets for a short time (a matrix job in
+CI runs a short test of each target on PRs and main branch pushes (a matrix job in
 `.github/workflows/ci.yml`, `-fuzztime=30s` each) to ensure they build and
 execute. A nightly workflow (`.github/workflows/fuzz-nightly.yml`) runs a longer
 campaign (`-fuzztime=10m` per target) and archives any crash corpus as a

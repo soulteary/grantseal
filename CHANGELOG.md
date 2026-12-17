@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## Unreleased
+
+### Verification and delivery
+
+- Exercise v3 licenses and revocation lists across all client policies. Verify
+  public vectors and fresh CLI documents with OpenSSL in macOS CI.
+- Record [five Linux AMD64 benchmark runs](docs/enUS/performance.md) for all suites.
+- Verify all six downloads against the signed manifest and pre-publication hashes.
+  Skip verified duplicate release events and preserve unmatched public assets for review.
+- Prepare a Homebrew patch for the formula and version table after verification.
+  Tap PRs and auto-merge require explicit configuration.
+
+新增 v3 授权与撤销列表的策略回归测试，自动交叉验证固定样本及新签发文件，
+补充[五轮 Linux AMD64 实测](docs/zhCN/performance.md)。发布流程逐一核验六个归档，
+重复事件仅复用已核验的成功记录。Homebrew 配方和版本表同步生成补丁，可选自动提交 PR 和合并。
+默认 v2、显式启用的实验性 v3 和公开 Go API 保持不变。
+
 ## [1.4.0] - 2026-12-17
 
 ### Experimental post-quantum signatures

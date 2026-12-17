@@ -177,9 +177,10 @@ See [`SECURITY.md`](./SECURITY.md) and [`docs/enUS/architecture.md`](./docs/enUS
 
 ### Testing, coverage & performance
 
-CI runs unit tests on Linux, macOS, and Windows, race detection on Linux, and a
-short fuzz target for envelope parsing. Coverage and benchmark results are
-generated from the referenced commit; see Quality and Performance for full detail.
+CI runs tests on Linux, macOS and Windows, with race detection on Linux.
+The v3 tests exercise license and revocation policies for each suite. On macOS,
+[an independent check](./pkg/license/testdata/v3/verify.py) uses Python and OpenSSL to verify
+fixed vectors and fresh CLI output. The Go client and issuer need neither tool.
 
 - **Coverage:** `go test ./cmd/... ./internal/... ./pkg/... -covermode=atomic` reports the total statement
   coverage published from a single machine-readable source of truth
@@ -458,8 +459,9 @@ func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
 
 ### 测试、覆盖率与性能
 
-CI 在 Linux、macOS 和 Windows 上运行测试，在 Linux 上执行竞态检测，并对授权信封解析
-执行短时 fuzz。覆盖率与性能数据详见《质量说明》与《性能基准》。
+CI 在 Linux、macOS 和 Windows 上运行测试，在 Linux 上执行竞态检测。
+v3 测试覆盖各套件下授权与撤销列表的验证策略。macOS 上的[交叉验证脚本](./pkg/license/testdata/v3/verify.py)
+使用 Python 和 OpenSSL 验证固定样本及 CLI 现场签发的文件。签发端和客户端均无须安装这两个工具。
 
 - **覆盖率：** `go test ./cmd/... ./internal/... ./pkg/... -covermode=atomic` 的总语句覆盖率来自唯一机器可读事实来源
   （[`.github/go-test-report.json`](./.github/go-test-report.json)），CI 要求总覆盖率至少 93%，

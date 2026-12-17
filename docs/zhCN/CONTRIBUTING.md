@@ -13,3 +13,34 @@
 
 保持 [v2](protocol-v2.md) 冻结。修改 [v3](protocol-v3.md) 时请验证策略、用途、密钥轮换和迁移。
 运行 `go test ./cmd/license-tool -run TestPostQuantumDocumentation` 重放中英文命令。测试密钥只在运行时生成。
+
+## 复现 v3 和发布检查
+
+在仓库根目录执行。准备 Python 3.9 及以上版本，确保 `PATH` 中的 OpenSSL 版本至少为 3.5。
+在使用 Homebrew 的 macOS 环境中，可先运行 `export PATH="$(brew --prefix openssl@3)/bin:$PATH"`。
+
+```bash
+go test ./pkg/license -run '^FuzzV3(License|RevocationList)$' -count=1
+python3 pkg/license/testdata/v3/verify.py --live
+python3 -B -m unittest discover -s scripts -p 'test_*.py'
+```
+
+第一条命令重放 v3 固定用例。第二条命令交叉验证十份固定样本和八份现场签发的文件。
+最后一条命令离线检查发布和配方更新逻辑。Python 和 OpenSSL 仅用于测试和发布，Go 运行时保持零第三方依赖。
+
+## 发布恢复与 Homebrew 联动
+
+以下规则适用于已包含[新发布流程](../../.github/workflows/release.yml)的标签。
+同一标签的推送和网页发布按顺序运行。只有上次成功运行的记录与标签、提交、发布 ID
+及全部文件摘要一致时，才会跳过重复发布。已有文件且记录缺失、过期或不匹配时，流程停止。
+先检查现有文件和历史运行记录。手动重建可能覆盖同名资产，确需修复时，
+在工作流运行来源和 `tag` 输入框中选择同一个标签。旧标签仍使用当时的工作流。
+
+对最新稳定版，流程会再次核对校验清单摘要，再为 [soulteary/homebrew-tap](https://github.com/soulteary/homebrew-tap)
+一起更新 macOS 和 Linux 的四个归档摘要、配方版本及 README 版本表。
+有变化时会上传 `grantseal-homebrew.patch`。未配置 `HOMEBREW_TAP_TOKEN` 时，在干净的 tap 分支上应用补丁，
+核对两份文件后提交 PR。要自动创建 PR，可配置仅对 tap 仓库有内容和 PR 写权限的同名密钥。
+自动合并默认关闭。仅在 tap 允许且维护者希望启用时，将仓库变量 `HOMEBREW_TAP_AUTO_MERGE` 设为 `true`，
+流程会针对生成的提交请求 squash 合并。若发布后仅 tap 步骤失败，先核对补丁及已有 PR，
+单独处理该步骤，无须重建 GitHub 发布。
+重试时，只有分支内容完全一致才会复用已有分支或 PR。已有分支的合并设置保持不变。
