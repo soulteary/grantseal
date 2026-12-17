@@ -21,6 +21,7 @@ type Manager struct {
 	// ValidationContext.ProductID (legacy behavior). Default false: validation
 	// must be scoped to a product or it fails closed with CodeProductRequired.
 	unscopedProduct bool
+	editionFeatures map[Edition][]string
 
 	mu     sync.RWMutex
 	cached *cachedResult
@@ -174,7 +175,7 @@ func (m *Manager) Validate(data []byte, ctx ValidationContext) (ValidationResult
 	}
 
 	// 2. Full policy validation on the authentic payload.
-	result := validate(vr.Payload, now, vr.KeyID, ctx)
+	result := validate(vr.Payload, now, vr.KeyID, ctx, m.editionFeatures)
 	if !result.Valid() {
 		return result, newError(result.Code(), "license validation failed", nil)
 	}

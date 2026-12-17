@@ -74,7 +74,7 @@ func (v *Verifier) Verify(env *Envelope, now time.Time) (*VerifyResult, error) {
 		return nil, newError(CodeSignatureInvalid, "signature does not match", nil)
 	}
 
-	payload, err := env.DecodePayload()
+	payload, err := decodePayload(canonical)
 	if err != nil {
 		return nil, err
 	}

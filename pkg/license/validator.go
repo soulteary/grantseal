@@ -7,12 +7,12 @@ import (
 
 // ValidationContext supplies the runtime facts needed to validate a license:
 // the expected product, the running product version, the device fingerprint,
-// and an optional revocation provider. All fields are optional except where a
-// license's own constraints require them.
+// and an optional revocation provider. Managers require ProductID by default.
+// Version and device fields are required when the license constrains them.
 type ValidationContext struct {
-	// ProductID, if non-empty, must match the license's product_id.
+	// ProductID must match the license's product_id unless explicitly unscoped.
 	ProductID string
-	// ProductVersion, if non-empty, is checked against the version constraint.
+	// ProductVersion is required for licenses with version constraints.
 	ProductVersion string
 	// DeviceFingerprint is the current device fingerprint (e.g.
 	// "fp:v2:sha256:..."). Required when the license binds to devices
@@ -28,7 +28,7 @@ type ValidationContext struct {
 // verified payload. It is fail-closed and returns a stable error on every
 // supported entry point rather than panicking. `now` is trusted time.
 // `keyID` is the verified envelope key id, recorded into the result.
-func validate(p *Payload, now time.Time, keyID string, ctx ValidationContext) ValidationResult {
+func validate(p *Payload, now time.Time, keyID string, ctx ValidationContext, editionFeatures map[Edition][]string) ValidationResult {
 	skew := ctx.ClockSkew
 	if skew <= 0 {
 		skew = DefaultClockSkew
@@ -60,7 +60,7 @@ func validate(p *Payload, now time.Time, keyID string, ctx ValidationContext) Va
 		return invalidResult(code, now)
 	}
 
-	feats := EffectiveFeatures(p)
+	feats := effectiveFeatures(p, editionFeatures)
 	limits := make(map[string]int64, len(p.Limits))
 	for k, v := range p.Limits {
 		limits[k] = v

@@ -128,7 +128,7 @@ func TestValidateGatePriority(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			res := validate(tc.p, now, "k1", tc.ctx)
+			res := validate(tc.p, now, "k1", tc.ctx, nil)
 			if res.code != tc.want {
 				t.Fatalf("priority mismatch: want %s, got %s", tc.want, res.code)
 			}

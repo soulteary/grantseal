@@ -12,8 +12,12 @@ var version = "dev"
 func cmdVersion(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("version", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	asJSON := fs.Bool("json", false, "print machine-readable version information")
 	if err := parseFlags(fs, args); err != nil {
-		return err
+		return commandError(stdout, *asJSON, err)
+	}
+	if *asJSON {
+		return writeJSON(stdout, map[string]string{"name": "license-tool", "version": version})
 	}
 	return writeLine(stdout, "license-tool "+version)
 }

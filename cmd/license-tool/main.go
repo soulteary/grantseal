@@ -21,6 +21,7 @@ Usage:
 Commands:
   keygen        Generate an Ed25519 key pair (private key stays local)
   public-key    Print the Base64URL public key derived from a private key
+  lint          Check issue configuration without a private key
   issue         Issue and sign a license from a JSON config
   verify        Verify + policy-validate a license against a public key
   inspect       Verify signature and print the payload (no policy checks)
@@ -67,6 +68,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdKeygen(rest, stdout, stderr)
 	case "public-key":
 		err = cmdPublicKey(rest, stdout, stderr)
+	case "lint":
+		err = cmdLint(rest, stdout, stderr)
 	case "issue":
 		err = cmdIssue(rest, stdout, stderr)
 	case "verify":

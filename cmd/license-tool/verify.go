@@ -20,21 +20,22 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	revKeyringPath := fs.String("revocation-keyring", "", "optional separate JSON keyring authenticating the revocation list (defaults to the verification keys)")
 	keyID := fs.String("key-id", "", "key_id for a bare -pubkey path (default: derive from license)")
 	product := fs.String("product", "", "expected product_id (required; scopes validation to a product)")
-	version := fs.String("version", "", "running product version (optional)")
-	device := fs.String("device", "", "device fingerprint (optional)")
+	version := fs.String("version", "", "running product version (required for version-constrained licenses)")
+	device := fs.String("device", "", "device fingerprint (required for device-bound licenses)")
 	revPath := fs.String("revocation", "", "path to a signed revocation list (optional)")
 	clockSkew := fs.Duration("clock-skew", 0, "tolerated clock skew (e.g. 2s, 5m); 0 uses the default/env value")
+	asJSON := fs.Bool("json", false, "print a machine-readable validation result")
 	if err := parseFlags(fs, args); err != nil {
-		return err
+		return commandError(stdout, *asJSON, err)
 	}
 	if *licPath == "" || (len(pubkeys.values) == 0 && *keyringPath == "") {
-		return &usageError{msg: "verify: -license and at least one of -pubkey/-keyring are required"}
+		return commandError(stdout, *asJSON, &usageError{msg: "verify: -license and at least one of -pubkey/-keyring are required"})
 	}
 	// Product scoping is required: an unscoped verification could authorize a
 	// license issued for a different product. Missing -product is a usage error
 	// (exit code 2), distinct from a validation failure (exit code 1).
 	if *product == "" {
-		return &usageError{msg: "verify: -product is required (scope validation to a product)"}
+		return commandError(stdout, *asJSON, &usageError{msg: "verify: -product is required (scope validation to a product)"})
 	}
 
 	// Determine the default key_id for a bare -pubkey path: use the flag, else
@@ -43,16 +44,16 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	// the single-key legacy flow is unchanged.
 	licData, err := readFileBounded(*licPath, "license", license.MaxLicenseFileSize)
 	if err != nil {
-		return fmt.Errorf("verify: %w", err)
+		return commandError(stdout, *asJSON, fmt.Errorf("verify: %w", err))
 	}
 	defaultKeyID, err := resolveVerifyKeyID(licData, *keyID, pubkeys.values)
 	if err != nil {
-		return err
+		return commandError(stdout, *asJSON, err)
 	}
 
 	ring, err := buildVerifyKeyRing(pubkeys.values, *keyringPath, defaultKeyID)
 	if err != nil {
-		return err
+		return commandError(stdout, *asJSON, err)
 	}
 
 	var opts []license.Option
@@ -69,13 +70,17 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	if *revPath != "" {
 		revocation, err := loadVerifyRevocation(ring, *revKeyringPath, *revPath)
 		if err != nil {
-			return err
+			return commandError(stdout, *asJSON, err)
 		}
 		ctx.Revocation = revocation
 	}
 
 	res, verr := mgr.Validate(licData, ctx)
-	if werr := printResult(stdout, res); werr != nil {
+	printer := printResult
+	if *asJSON {
+		printer = printResultJSON
+	}
+	if werr := printer(stdout, res); werr != nil {
 		return werr
 	}
 	if verr != nil {

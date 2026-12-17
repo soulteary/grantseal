@@ -45,7 +45,7 @@ func TestRunExitZero(t *testing.T) {
 // which run classifies as success (exit 0). The flag package writes its own
 // usage text to the injected stderr; run adds no "error:" diagnostic.
 func TestRunSubcommandHelpExitZero(t *testing.T) {
-	for _, sub := range []string{"keygen", "public-key", "issue", "verify", "inspect", "fingerprint", "revoke-list", "version"} {
+	for _, sub := range []string{"keygen", "public-key", "issue", "verify", "inspect", "fingerprint", "revoke-list", "version", "lint"} {
 		for _, flag := range []string{"-h", "--help"} {
 			out, errOut, code := runCLI(sub, flag)
 			if code != exitOK {

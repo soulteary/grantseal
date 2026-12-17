@@ -20,6 +20,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that would exceed the license size cap. Invalid issuer input exits 2.
   Existing signed v2 files retain their original verification rules.
 
+### Added
+
+- Check orders with `lint`. Use `-json` for lint, version and verification.
+- Single-key clients can call `license.VerifyFile` with `license.Config`.
+  Configure per-manager edition defaults with `license.WithEditionFeatures`.
+
+### Changed
+
+- Reuse one JSON encoder per canonicalization and decode each verified payload
+  from the same bytes used for signature verification. Updated local measurements
+  are in [the benchmark report](docs/enUS/performance.md).
+- Build with Go 1.27.4. Keep the v2 license and revocation formats unchanged.
+
 ## [1.1.3] - 2026-10-22
 
 ### Changed
