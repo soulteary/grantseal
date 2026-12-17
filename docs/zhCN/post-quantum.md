@@ -65,7 +65,7 @@ func verifyOrder(path, trustedPublicKey string) (license.ValidationResult, error
 ## 标准与边界
 
 - [NIST FIPS 204](https://doi.org/10.6028/NIST.FIPS.204) 定义 ML-DSA。
-- [NIST IR 8547，2026 年 10 月正式版](https://csrc.nist.gov/pubs/ir/8547/final) 说明迁移规划。
+- [NIST IR 8547，2026 年 10 月正式版](https://doi.org/10.6028/NIST.IR.8547) 说明迁移规划。
 - [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html) 定义复合算法、编码和密钥使用约束。
 - [Go crypto/mldsa](https://pkg.go.dev/crypto/mldsa) 说明标准库实现。
 - [安全边界](SECURITY.md) 说明客户端被修改、密钥泄漏、时钟失信和离线状态过旧的限制。

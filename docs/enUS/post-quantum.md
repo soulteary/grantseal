@@ -65,7 +65,7 @@ func verifyOrder(path, trustedPublicKey string) (license.ValidationResult, error
 ## Standards and scope
 
 - [NIST FIPS 204](https://doi.org/10.6028/NIST.FIPS.204) specifies ML-DSA.
-- [NIST IR 8547, October 2026](https://csrc.nist.gov/pubs/ir/8547/final) describes transition planning.
+- [NIST IR 8547, October 2026](https://doi.org/10.6028/NIST.IR.8547) describes transition planning.
 - [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html) defines the composite algorithms, encodings and key-use constraints.
 - [Go crypto/mldsa](https://pkg.go.dev/crypto/mldsa) documents the standard library implementation.
 - [Security limits](SECURITY.md) cover client modification, compromised keys, clock trust and stale offline state.

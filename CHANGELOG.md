@@ -513,7 +513,7 @@ written in Go 1.26 using **only the standard library**.
   is recorded here (see the 0.9.0 entry, which raises it to `2` and adds
   signing-domain separation).
 
-[1.4.0]: https://github.com/soulteary/grantseal/compare/v1.3.0...v1.4.0
+[1.4.0]: https://github.com/soulteary/grantseal/pull/25
 [1.3.0]: https://github.com/soulteary/grantseal/pull/24
 [1.1.3]: https://github.com/soulteary/grantseal/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/soulteary/grantseal/compare/v1.1.0...v1.1.2
