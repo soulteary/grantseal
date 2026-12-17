@@ -26,6 +26,8 @@ func TestValidateGatePriority(t *testing.T) {
 	// mutate applies test-specific modifications to a fresh base payload.
 	newPayload := func(mut func(*Payload)) *Payload {
 		p := basePayload()
+		// The helper reads the wall clock after our fixed validation time.
+		p.IssuedAt = now.Add(-time.Hour)
 		if mut != nil {
 			mut(p)
 		}
@@ -84,6 +86,16 @@ func TestValidateGatePriority(t *testing.T) {
 			}),
 			ctx:  ValidationContext{ProductVersion: "1.0.0"},
 			want: CodeNotYetValid,
+		},
+		{
+			// A migration check must respect the exact maintenance cutoff.
+			name: "zero skew for migration",
+			p: newPayload(func(p *Payload) {
+				until := now.Add(-time.Nanosecond)
+				p.VersionConstraint = VersionConstraint{MaintenanceUntil: &until, CoveredMaxVersion: "1.0.0"}
+			}),
+			ctx:  ValidationContext{ProductVersion: "1.0.1"},
+			want: CodeVersionUnsupported,
 		},
 		{
 			// version outranks device.

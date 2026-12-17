@@ -34,11 +34,19 @@ func (m *Manager) checkRevocation(provider RevocationProvider, now time.Time) (R
 	if err := m.requiredList.checkList(info.ListID, info.Sequence); err != nil {
 		return RevocationInfo{}, err
 	}
-	if now.Before(info.IssuedAt) {
-		return RevocationInfo{}, ErrRevocationFromFuture
-	}
-	if !now.Before(info.ExpiresAt) {
-		return RevocationInfo{}, ErrRevocationExpired
+	if err := checkRequiredWindow(info.IssuedAt, info.ExpiresAt, now); err != nil {
+		return RevocationInfo{}, err
 	}
 	return info, nil
+}
+
+// Use the same boundaries before updating replay state and at every use.
+func checkRequiredWindow(start, end, now time.Time) error {
+	if now.Before(start) {
+		return ErrRevocationFromFuture
+	}
+	if !now.Before(end) {
+		return ErrRevocationExpired
+	}
+	return nil
 }

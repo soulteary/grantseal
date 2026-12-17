@@ -285,12 +285,9 @@ func (m *Manager) Inspect(data []byte) (*Payload, error) {
 	return vr.Payload, nil
 }
 
-// storeCache records the most recent successful validation. The cache becomes
-// stale at the earliest of the result's grace-until (if any) and expiry (if
-// any); a perpetual license caches with no time-based expiry. Callers still get
-// a fresh cryptographic validation on every Validate call — the cache exists so
-// facade queries (CachedResult) can reflect the last good decision without
-// re-reading the license file.
+// storeCache records the most recent successful validation. A required list's
+// expiry caps the diagnostic lifetime even for perpetual licenses. Every
+// Validate call still performs fresh cryptographic verification.
 func (m *Manager) storeCache(r ValidationResult, listDeadline time.Time) {
 	var exp time.Time
 	if r.expiresAt != nil {
@@ -308,8 +305,8 @@ func (m *Manager) storeCache(r ValidationResult, listDeadline time.Time) {
 // CachedResult returns the most recent successful ValidationResult and true, or
 // a zero result and false when there is no fresh cached decision. A cached
 // entry is considered stale (and thus not returned) once the current trusted
-// time is past its usable boundary (grace-until or expiry). Perpetual licenses
-// never expire from the cache. This never triggers cryptographic work.
+// time is past the license's usable boundary (grace-until or expiry), or at
+// or after a required list's expiry. This never triggers cryptographic work.
 //
 // DIAGNOSTIC USE ONLY: the cache reflects the LAST good decision for
 // history/diagnostics/non-security UI. It is NEVER an authorization decision —

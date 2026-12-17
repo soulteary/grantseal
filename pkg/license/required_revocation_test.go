@@ -56,7 +56,20 @@ func TestRequiredListIsEnforcedAtEveryValidation(t *testing.T) {
 	if _, ok := m.CachedResult(); !ok {
 		t.Fatal("cache expired early")
 	}
+	req.LicenseType = license.LicenseTypeLifetime
+	req.ExpiresAt = nil
+	lifetime := issueBytes(t, s, req)
+	perpetual := manager("list-test", 8, provider)
+	if _, err := perpetual.Validate(lifetime, ctx); err != nil {
+		t.Fatal(err)
+	}
 	clock.T = end
+	if _, ok := perpetual.CachedResult(); ok {
+		t.Fatal("perpetual license cached past required list expiry")
+	}
+	if _, err := perpetual.Validate(lifetime, ctx); !errors.Is(err, license.ErrRevocationExpired) {
+		t.Fatalf("perpetual license accepted expired list: %v", err)
+	}
 	if _, ok := m.CachedResult(); ok {
 		t.Fatal("expired list left a fresh cache entry")
 	}

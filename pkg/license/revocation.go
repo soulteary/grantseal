@@ -180,6 +180,8 @@ type RevocationPolicy struct {
 // minimum sequence. Supply both from trusted client configuration. Empty IDs,
 // surrounding whitespace and a zero minimum cause the loader to reject the
 // list. Legacy v1 lists lack these fields and are always rejected in this mode.
+// With freshness enabled (the default), such a list must be current in
+// [issued_at, expires_at) without clock skew before advancing replay state.
 // Use StateStore as well to remember later sequences across updates.
 func (p RevocationPolicy) WithList(listID string, minSequence uint64) RevocationPolicy {
 	p.listPinned = true
@@ -364,7 +366,8 @@ func LoadRevocationList(ring *KeyRing, data []byte, now time.Time) (RevocationPr
 //     unconditionally regardless of freshness): non-empty list_id, sequence > 0,
 //     non-zero issued_at, non-nil expires_at, expires_at after issued_at.
 //   - WithList requires the configured list ID and a sequence at or above
-//     the configured floor, even on first installation.
+//     the configured floor, even on first installation. Its freshness
+//     window is strictly [issued_at, expires_at), without skew.
 //   - When freshness is required (default; relaxable via WithoutFreshness):
 //     issued_at <= now + skew (not from the future); now <= expires_at + skew
 //     (not expired); and, when MaxAge > 0, issued_at >= now - MaxAge.
@@ -577,12 +580,18 @@ func checkRevocationFreshness(rl *RevocationList, now time.Time, pol RevocationP
 		// called on an unchecked list.
 		return newError(CodeMalformed, "v2 revocation list requires expires_at", nil)
 	}
-	skew := pol.skew()
-	if rl.IssuedAt.After(now.Add(skew)) {
-		return newError(CodeRevocationFromFuture, "revocation list issued in the future", nil)
-	}
-	if now.After(rl.ExpiresAt.Add(skew)) {
-		return newError(CodeRevocationExpired, "revocation list has expired", nil)
+	if pol.listPinned {
+		if err := checkRequiredWindow(rl.IssuedAt, *rl.ExpiresAt, now); err != nil {
+			return err
+		}
+	} else {
+		skew := pol.skew()
+		if rl.IssuedAt.After(now.Add(skew)) {
+			return newError(CodeRevocationFromFuture, "revocation list issued in the future", nil)
+		}
+		if now.After(rl.ExpiresAt.Add(skew)) {
+			return newError(CodeRevocationExpired, "revocation list has expired", nil)
+		}
 	}
 	if pol.MaxAge > 0 && rl.IssuedAt.Before(now.Add(-pol.MaxAge)) {
 		return newError(CodeRevocationExpired, "revocation list older than MaxAge", nil)

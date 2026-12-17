@@ -3,6 +3,7 @@ package license_test
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -44,7 +45,9 @@ func TestMigrationAcceptance(t *testing.T) {
 	pin := license.WithRequiredRevocation("orders", 8)
 	clock := &license.FixedClock{T: history.Now}
 	opts := []license.Option{policy, license.WithClock(clock), license.WithRevocation(current(history.Now, "other")), pin}
-	m := license.NewManager(ring, opts...)
+	state, err := license.NewRollbackStore(filepath.Join(t.TempDir(), "last-seen"), []byte("test-only"), 0)
+	requirePQ(t, err)
+	m := license.NewManager(ring, append(opts, license.WithRollbackStore(state))...)
 	ctx := license.ValidationContext{ProductID: history.ProductID}
 	report, err := m.CheckMigration(old, data, ctx)
 	requirePQ(t, err)
@@ -84,8 +87,25 @@ func TestMigrationAcceptance(t *testing.T) {
 		requirePQ(t, err)
 		reject(m, old, signed, ctx, license.ErrMigrationDenied)
 	}
+	if saved, err := state.Load(); err != nil || saved != nil {
+		t.Fatal("migration created rollback state", err)
+	}
+	// A check following a real authorization must leave both the prior
+	// successful cache entry and the time high-water mark unchanged.
+	if _, err := m.Validate(data, ctx); err != nil {
+		t.Fatal(err)
+	}
+	clock.T = history.Now.Add(time.Minute)
+	_, err = m.CheckMigration(old, data, ctx)
+	requirePQ(t, err)
 	ctx.Revocation = current(history.Now, history.LicenseID)
 	reject(m, old, data, ctx, license.ErrRevoked)
+	if saved, err := state.Load(); err != nil || saved == nil || !saved.LastTrustedTime.Equal(history.Now) {
+		t.Fatal("migration changed rollback state", err)
+	}
+	if cached, ok := m.CachedResult(); !ok || !cached.CheckedAt().Equal(history.Now) {
+		t.Fatal("migration changed the authorization cache")
+	}
 	ctx.ClockSkew = 24 * time.Hour
 	clock.T = original.Payload.IssuedAt.Add(-time.Second)
 	ctx.Revocation = current(clock.T, "other")

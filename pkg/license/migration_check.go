@@ -68,7 +68,7 @@ func (m *Manager) CheckMigration(original, replacement []byte, ctx ValidationCon
 	if p.ExpiresAt != nil && !now.Before(*p.ExpiresAt) {
 		return MigrationReport{}, ErrExpired
 	}
-	ctx.ClockSkew = time.Nanosecond
+	ctx.ClockSkew = 0
 	if result := validate(p, now, next.KeyID, ctx, m.editionFeatures); !result.Valid() {
 		return MigrationReport{}, newError(result.Code(), "migration validation failed", nil)
 	}

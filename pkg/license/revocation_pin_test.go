@@ -103,6 +103,38 @@ func TestRevocationListPinStillChecksReplayAndExpiry(t *testing.T) {
 	}
 }
 
+func TestPinnedListWindowPrecedesReplayState(t *testing.T) {
+	s, pub := testKeyPair(t, "k1")
+	ring := ringWith(t, "k1", pub)
+	start := time.Now().UTC().Truncate(time.Second)
+	end := start.Add(time.Hour)
+	raw := revV2(t, s, 17, start, end, "other")
+	store := license.NewMemRevocationStateStore()
+	base := license.RevocationPolicy{ClockSkew: time.Minute}
+	pinned := base.WithList("list-test", 17)
+	pinned.StateStore = store
+	for _, tc := range []struct {
+		at   time.Time
+		want error
+	}{
+		{start.Add(-time.Nanosecond), license.ErrRevocationFromFuture},
+		{end, license.ErrRevocationExpired},
+	} {
+		_, err := license.LoadRevocationListWithPolicy(ring, raw, tc.at, base)
+		requirePQ(t, err) // Preserve opt-in behavior for unpinned clients.
+		if _, err := license.LoadRevocationListWithPolicy(ring, raw, tc.at, pinned); !errors.Is(err, tc.want) {
+			t.Fatalf("expected %v, got %v", tc.want, err)
+		}
+		if mark, err := store.LoadRevocationState("list-test"); err != nil || mark != nil {
+			t.Fatal("out-of-window list advanced state", mark, err)
+		}
+	}
+	for _, at := range []time.Time{start, end.Add(-time.Nanosecond)} {
+		_, err := license.LoadRevocationListWithPolicy(ring, raw, at, pinned)
+		requirePQ(t, err)
+	}
+}
+
 func TestRevocationListPinRejectsLegacyProviders(t *testing.T) {
 	signer, pub := testKeyPair(t, "k1")
 	ring := ringWith(t, "k1", pub)
