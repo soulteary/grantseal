@@ -4,18 +4,19 @@
 
 | Metric | Value |
 | --- | --- |
-| Total | 492 |
-| Passed | 491 |
+| Total | 521 |
+| Passed | 520 |
 | Failed | 0 |
 | Skipped | 1 |
-| Coverage | 95.78% |
+| Coverage | 96.15% |
 | Threshold | 93.00% |
 
 ### Packages
 
 | Package | Status | Tests | Failed | Coverage |
 | --- | --- | --- | --- | --- |
-| cmd/license-tool | pass | 129 | 0 | 95.18% |
-| internal/issuer | pass | 63 | 0 | 93.58% |
+| cmd/license-tool | pass | 141 | 0 | 96.03% |
+| internal/issuer | pass | 68 | 0 | 94.19% |
+| internal/suite | pass | 4 | 0 | 95.76% |
 | pkg/fingerprint | pass | 42 | 0 | 97.12% |
-| pkg/license | pass | 258 | 0 | 96.48% |
+| pkg/license | pass | 266 | 0 | 96.70% |

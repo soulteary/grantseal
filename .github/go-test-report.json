@@ -1,38 +1,45 @@
 {
   "schema_version": "1.0",
   "environment": {
-    "commit": "8d0be2d17ba0aec86bde9e0e16fdbe7f3e01f61c",
-    "generated_at": "2026-12-17T14:30:27Z",
+    "commit": "f67115cd81bca3d5630ba1e65163694848d29281",
+    "generated_at": "2026-12-17T15:26:57Z",
     "go_version": "go1.27.5",
     "os": "linux",
     "arch": "amd64"
   },
   "tests": {
-    "total": 492,
-    "passed": 491,
+    "total": 521,
+    "passed": 520,
     "failed": 0,
     "skipped": 1
   },
   "coverage": {
-    "covered_statements": 2429,
-    "total_statements": 2536,
-    "percentage": 95.78,
+    "covered_statements": 3171,
+    "total_statements": 3298,
+    "percentage": 96.15,
     "threshold": 93
   },
   "packages": [
     {
       "name": "cmd/license-tool",
       "status": "pass",
-      "tests": 129,
+      "tests": 141,
       "failed": 0,
-      "coverage": 95.18
+      "coverage": 96.03
     },
     {
       "name": "internal/issuer",
       "status": "pass",
-      "tests": 63,
+      "tests": 68,
       "failed": 0,
-      "coverage": 93.58
+      "coverage": 94.19
+    },
+    {
+      "name": "internal/suite",
+      "status": "pass",
+      "tests": 4,
+      "failed": 0,
+      "coverage": 95.76
     },
     {
       "name": "pkg/fingerprint",
@@ -44,9 +51,9 @@
     {
       "name": "pkg/license",
       "status": "pass",
-      "tests": 258,
+      "tests": 266,
       "failed": 0,
-      "coverage": 96.48
+      "coverage": 96.7
     }
   ],
   "failures": null
