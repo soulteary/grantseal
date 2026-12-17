@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -20,8 +21,11 @@ import (
 type KeyPair struct {
 	KeyID      string
 	PublicKey  ed25519.PublicKey
-	PrivateKey ed25519.PrivateKey
+	PrivateKey ed25519.PrivateKey `json:"-"`
 }
+
+func (KeyPair) String() string      { return "[redacted key pair]" }
+func (kp KeyPair) GoString() string { return kp.String() }
 
 // Filesystem/randomness seams: defaults are the real implementations. Tests
 // override these to exercise the key-generation and durable-write failure arms
@@ -87,11 +91,17 @@ func (kp *KeyPair) privateKeyBase64() string {
 // best effort to clean up our own staged temp/backup files, but we never delete
 // a target file we cannot confidently attribute to this call.
 func (kp *KeyPair) WriteKeyFiles(dir string, force bool) (privPath, pubPath string, err error) {
+	return writeKeyFiles(dir, kp.KeyID, force, kp.privateKeyBase64(), kp.PublicKeyBase64(), verifyStagedPair)
+}
+
+// Both wire formats use the same staging and recovery path. The caller's
+// verifier reloads the staged files with the expected algorithm before commit.
+func writeKeyFiles(dir, keyID string, force bool, private, public string, verify func(string, string) error) (privPath, pubPath string, err error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", "", fmt.Errorf("issuer: mkdir: %w", err)
 	}
-	privPath = filepath.Join(dir, kp.KeyID+"-private.key")
-	pubPath = filepath.Join(dir, kp.KeyID+"-public.key")
+	privPath = filepath.Join(dir, keyID+"-private.key")
+	pubPath = filepath.Join(dir, keyID+"-public.key")
 
 	// No-force contract: never modify anything if either target exists.
 	if !force {
@@ -109,13 +119,13 @@ func (kp *KeyPair) WriteKeyFiles(dir string, force bool) (privPath, pubPath stri
 
 	// Stage both key files to sibling temp files. Any failure here leaves the
 	// existing targets untouched.
-	privTmp, err := stageKeyFile(dir, []byte(kp.privateKeyBase64()+"\n"), 0o600)
+	privTmp, err := stageKeyFile(dir, []byte(private+"\n"), 0o600)
 	if err != nil {
 		return "", "", fmt.Errorf("issuer: stage private key: %w", err)
 	}
 	defer func() { _ = os.Remove(privTmp) }()
 
-	pubTmp, err := stageKeyFile(dir, []byte(kp.PublicKeyBase64()+"\n"), 0o644)
+	pubTmp, err := stageKeyFile(dir, []byte(public+"\n"), 0o644)
 	if err != nil {
 		return "", "", fmt.Errorf("issuer: stage public key: %w", err)
 	}
@@ -123,7 +133,7 @@ func (kp *KeyPair) WriteKeyFiles(dir string, force bool) (privPath, pubPath stri
 
 	// Reload the staged private key, derive its public key, and confirm it
 	// matches the staged public key so we only ever commit a coherent pair.
-	if err := verifyStagedPair(privTmp, pubTmp); err != nil {
+	if err := verify(privTmp, pubTmp); err != nil {
 		return "", "", fmt.Errorf("issuer: verify staged key pair: %w", err)
 	}
 
@@ -338,9 +348,29 @@ func fsyncDirIssuer(dir string) error {
 // LoadPrivateKey reads a Base64URL-encoded Ed25519 seed from a file and returns
 // the private key. It rejects world/group-readable files as a safety check.
 func LoadPrivateKey(path string) (ed25519.PrivateKey, error) {
-	fi, err := os.Stat(path)
+	data, err := readPrivateKeyFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return DecodePrivateKey(string(data))
+}
+
+// The longest supported seed encoding is under 150 bytes. A small amount of
+// slack preserves compatibility with whitespace around legacy keys.
+const maxPrivateKeyFileSize = 4096
+
+func readPrivateKeyFile(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("issuer: open private key: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
 	if err != nil {
 		return nil, fmt.Errorf("issuer: stat private key: %w", err)
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("issuer: expected a regular private key file")
 	}
 	// Unix permission bits are not meaningfully enforced on Windows, where files
 	// always report a mode like 0666/0444. Only apply the strict-mode check on
@@ -348,11 +378,14 @@ func LoadPrivateKey(path string) (ed25519.PrivateKey, error) {
 	if runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0 {
 		return nil, fmt.Errorf("issuer: private key %q has overly permissive mode %o (want 0600)", path, fi.Mode().Perm())
 	}
-	data, err := os.ReadFile(path)
+	data, err := io.ReadAll(io.LimitReader(f, maxPrivateKeyFileSize+1))
 	if err != nil {
 		return nil, fmt.Errorf("issuer: read private key: %w", err)
 	}
-	return DecodePrivateKey(string(data))
+	if len(data) > maxPrivateKeyFileSize {
+		return nil, fmt.Errorf("issuer: private key file exceeds size limit")
+	}
+	return data, nil
 }
 
 // DecodePrivateKey decodes a Base64URL seed (or full key) into a private key.
@@ -369,7 +402,13 @@ func DecodePrivateKey(encoded string) (ed25519.PrivateKey, error) {
 	case ed25519.SeedSize:
 		return ed25519.NewKeyFromSeed(raw), nil
 	case ed25519.PrivateKeySize:
-		return ed25519.PrivateKey(raw), nil
+		// Full Ed25519 private keys include a cached public half. Require
+		// that it matches the seed rather than signing with inconsistent data.
+		priv := ed25519.NewKeyFromSeed(raw[:ed25519.SeedSize])
+		if !priv.Equal(ed25519.PrivateKey(raw)) {
+			return nil, fmt.Errorf("issuer: inconsistent ed25519 private key")
+		}
+		return priv, nil
 	default:
 		return nil, fmt.Errorf("issuer: invalid private key length %d", len(raw))
 	}

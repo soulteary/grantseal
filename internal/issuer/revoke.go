@@ -62,6 +62,21 @@ func BuildRevocationListV2(s *Signer, opts RevocationListOptions) (*license.Revo
 	if s == nil {
 		return nil, fmt.Errorf("issuer: nil signer")
 	}
+	canonical, err := revocationPayload(s.KeyID(), opts)
+	if err != nil {
+		return nil, err
+	}
+	sig := SignRevocationBytes(s, canonical)
+	return &license.RevocationEnvelope{
+		Algorithm: license.AlgorithmEd25519,
+		KeyID:     s.KeyID(),
+		Payload:   base64.URLEncoding.EncodeToString(canonical),
+		Signature: base64.URLEncoding.EncodeToString(sig),
+	}, nil
+}
+
+// The v2 and v3 envelopes use the same replay-resistant list body.
+func revocationPayload(keyID string, opts RevocationListOptions) ([]byte, error) {
 	if opts.ListID == "" {
 		return nil, fmt.Errorf("issuer: revocation list_id required")
 	}
@@ -83,20 +98,14 @@ func BuildRevocationListV2(s *Signer, opts RevocationListOptions) (*license.Revo
 		Sequence:      opts.Sequence,
 		IssuedAt:      issued,
 		ExpiresAt:     &exp,
-		KeyID:         s.KeyID(),
+		KeyID:         keyID,
 		RevokedIDs:    dedupeNonEmpty(opts.RevokedIDs),
 	}
 	canonical, err := license.CanonicalRevocationBytes(rl)
 	if err != nil {
 		return nil, fmt.Errorf("issuer: canonical revocation: %w", err)
 	}
-	sig := SignRevocationBytes(s, canonical)
-	return &license.RevocationEnvelope{
-		Algorithm: license.AlgorithmEd25519,
-		KeyID:     s.KeyID(),
-		Payload:   base64.URLEncoding.EncodeToString(canonical),
-		Signature: base64.URLEncoding.EncodeToString(sig),
-	}, nil
+	return canonical, nil
 }
 
 func dedupeNonEmpty(in []string) []string {
