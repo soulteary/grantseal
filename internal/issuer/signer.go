@@ -27,7 +27,7 @@ func NewSigner(keyID string, priv ed25519.PrivateKey) (*Signer, error) {
 
 // SignPayload canonicalizes and signs a license payload, returning an envelope.
 // It sets payload.KeyID to the signer's key_id and payload.SchemaVersion to the
-// supported version, then runs full static validation (ValidatePayloadStatic)
+// supported version, then runs full issuance validation (ValidateForIssue)
 // before signing so a structurally invalid license can never be signed via this
 // path. This matches BuildPayload's contract that full validation runs here.
 func (s *Signer) SignPayload(p *license.Payload) (*license.Envelope, error) {
@@ -41,7 +41,7 @@ func (s *Signer) SignPayload(p *license.Payload) (*license.Envelope, error) {
 	if p.SchemaVersion == 0 {
 		p.SchemaVersion = license.LicenseSchemaVersion
 	}
-	if err := license.ValidatePayloadStatic(p); err != nil {
+	if err := ValidateForIssue(p); err != nil {
 		return nil, fmt.Errorf("issuer: invalid license: %w", err)
 	}
 	canonical, err := license.CanonicalBytes(p)

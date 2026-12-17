@@ -11,6 +11,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Repair the quick start, Docker mounts, required version and revocation arguments.
+  Replay the documented commands in both languages during `go test`.
+- Check issuer configurations before loading a private key. Reject malformed
+  SemVer bounds, empty ranges, invalid product and edition settings and files
+  that would exceed the license size cap. Invalid issuer input exits 2.
+  Existing signed v2 files retain their original verification rules.
+
+## [1.1.3] - 2026-10-22
+
+### Changed
+
+- Require Go 1.27.3, update the pinned builder image and restore the project
+  toolchain after the report steps. Improve retries and cancellation handling
+  for CI reports.
+
+构建工具链升级到 Go 1.27.3，更新构建镜像，完善报告步骤后的工具链恢复和重试处理。
+
 ## [1.1.2] - 2026-10-11
 
 ### Changed
@@ -452,7 +471,9 @@ written in Go 1.26 using **only the standard library**.
   is recorded here (see the 0.9.0 entry, which raises it to `2` and adds
   signing-domain separation).
 
-[Unreleased]: https://github.com/soulteary/grantseal/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/soulteary/grantseal/compare/v1.1.3...HEAD
+[1.1.3]: https://github.com/soulteary/grantseal/compare/v1.1.2...v1.1.3
+[1.1.2]: https://github.com/soulteary/grantseal/compare/v1.1.0...v1.1.2
 [1.1.0]: https://github.com/soulteary/grantseal/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/soulteary/grantseal/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/soulteary/grantseal/compare/v0.1.0...v0.9.0

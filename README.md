@@ -2,7 +2,7 @@
 
 ![](.github/grantseal-banner.jpg)
 
-[![CI](https://github.com/soulteary/grantseal/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/soulteary/grantseal/actions/workflows/ci.yml) [![Release](https://github.com/soulteary/grantseal/actions/workflows/release.yml/badge.svg)](https://github.com/soulteary/grantseal/actions/workflows/release.yml) [![Go Report Card](./.github/goreportcard.svg)](./.github/goreportcard-report.md) [![Coverage](./.github/coverage.svg)](./.github/go-test-report.md) [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE) [![Go Version](https://img.shields.io/badge/go-1.27.3-00ADD8.svg)](https://go.dev/)
+[![CI](https://github.com/soulteary/grantseal/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/soulteary/grantseal/actions/workflows/ci.yml) [![Release](https://github.com/soulteary/grantseal/actions/workflows/release.yml/badge.svg)](https://github.com/soulteary/grantseal/actions/workflows/release.yml) [![Go Report Card](./.github/goreportcard.svg)](./.github/goreportcard-report.md) [![Coverage](./.github/coverage.svg)](./.github/go-test-report.md) [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE) [![Go Version](https://img.shields.io/badge/go-1.27.4-00ADD8.svg)](https://go.dev/)
 
 [English](#english) | [简体中文](#简体中文) — full docs: [English](./docs/enUS/README.md) | [中文文档](./docs/zhCN/README.md) — [Changelog](./CHANGELOG.md)
 
@@ -11,7 +11,7 @@
 ## English
 
 `grantseal` is an **offline software licensing** library and CLI written in
-Go 1.27.3 using **only the standard library** (`crypto/ed25519`, `crypto/rand`,
+Go 1.27.4 using **only the standard library** (`crypto/ed25519`, `crypto/rand`,
 `crypto/sha256`, `crypto/hmac`, `crypto/subtle`, `encoding/json`). No third-party
 dependencies. It issues Ed25519-signed licenses on the issuer side and verifies
 them client-side with a **fail-closed**, never-panicking verifier.
@@ -63,6 +63,10 @@ model and limits.
 
 ### Quick start
 
+Run these commands from the repository root. The demo subscription starts at
+issuance and expires in 2099. Set your own expiry and maintenance dates before
+issuing a real license.
+
 ```bash
 # Issuer: generate a key pair into a gitignored dir (private key stays local).
 # ./_keys is gitignored; never commit a private key.
@@ -84,38 +88,43 @@ branch on the stable error code and provide a recovery path — do not ignore th
 error.
 
 ```go
-ring := license.NewKeyRing()
-_ = ring.AddPublicKeyBase64("k1", embeddedPublicKeyB64)
-
-mgr := license.NewManager(ring)
-res, err := mgr.LoadAndValidate("customer.lic", license.ValidationContext{
-    ProductID:      "acme-app",
-    ProductVersion: "1.4.0",
-})
-if err != nil {
-    switch license.CodeOf(err) {
-    case license.CodeExpired:
-        // prompt the user to renew; show the expiry date
-    case license.CodeDeviceMismatch:
-        // show a device request code and ask the user to re-bind
-    case license.CodeClockRollback:
-        // warn about the system clock; block time-bound features
-    default:
-        // treat as invalid; offer to re-import a license file
+func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
+    ring := license.NewKeyRing()
+    if err := ring.AddPublicKeyBase64("k1", embeddedPublicKeyB64); err != nil {
+        return err
     }
-    return
-}
+    mgr := license.NewManager(ring)
+    res, err := mgr.LoadAndValidate("customer.lic", license.ValidationContext{
+        ProductID: "acme-app", ProductVersion: "1.4.0",
+    })
+    if err != nil {
+        switch license.CodeOf(err) {
+        case license.CodeExpired:
+            // prompt the user to renew; show the expiry date
+        case license.CodeDeviceMismatch:
+            // show a device request code and ask the user to re-bind
+        case license.CodeClockRollback:
+            // warn about the system clock; block time-bound features
+        default:
+            // treat as invalid; offer to re-import a license file
+        }
+        return err
+    }
 
-if err := res.RequireFeature("api"); err != nil {
-    // license.CodeOf(err) == license.CodeFeatureUnavailable
-    // (CodeFeatureDenied is a Go alias for the same wire code)
-}
-// Fail-closed seat enforcement: an undeclared "max_seats" limit yields
-// CodeLimitRequired (not silently unlimited). Use CheckLimit instead if you
-// want the lenient "undeclared == unlimited" behavior.
-if err := res.RequireLimit("max_seats", seatsInUse); err != nil {
-    // license.CodeOf(err) == license.CodeLimitExceeded / CodeLimitRequired /
-    // CodeInvalidLimits
+    if err := res.RequireFeature("api"); err != nil {
+        // license.CodeOf(err) == license.CodeFeatureUnavailable
+        // (CodeFeatureDenied is a Go alias for the same wire code)
+        return err
+    }
+    // Fail-closed seat enforcement: an undeclared "max_seats" limit yields
+    // CodeLimitRequired (not silently unlimited). Use CheckLimit instead if you
+    // want the lenient "undeclared == unlimited" behavior.
+    if err := res.RequireLimit("max_seats", seatsInUse); err != nil {
+        // license.CodeOf(err) == license.CodeLimitExceeded / CodeLimitRequired /
+        // CodeInvalidLimits
+        return err
+    }
+    return nil
 }
 ```
 
@@ -163,21 +172,13 @@ CI runs unit tests on Linux, macOS, and Windows, race detection on Linux, and a
 short fuzz target for envelope parsing. Coverage and benchmark results are
 generated from the referenced commit; see Quality and Performance for full detail.
 
-- **Coverage:** `go test ./... -covermode=atomic` reports the total statement
+- **Coverage:** `go test ./cmd/... ./internal/... ./pkg/... -covermode=atomic` reports the total statement
   coverage published from a single machine-readable source of truth
   ([`.github/go-test-report.json`](./.github/go-test-report.json)); the CI gate
-  is the floor of that measured total. The exact percentage and per-package
+  requires at least 93% overall and 88% per package. The exact percentage and per-package
   breakdown are generated into [`docs/enUS/quality.md`](./docs/enUS/quality.md)
   by `ci-recipes grantseal generate-quality-docs` (do not hand-edit), and the Coverage
   badge above is generated by CI from the same run.
-- **Performance:** on Apple M5 / darwin/arm64 / `go1.26.6`, in-memory validation
-  of the typical fixture measures ~`33904 ns/op`, `6072 B/op`, `41 allocs/op`;
-  in-memory signature verify ~`34552 ns/op`; envelope parse ~`2738 ns/op`
-  (median of `-count=5`). These numbers describe the recorded environment rather
-  than a cross-device guarantee. Full methodology and per-path results (with
-  environment and commit SHA) live in
-  [`docs/enUS/performance.md`](./docs/enUS/performance.md).
-
 Verification has distinct cost/side-effect profiles depending on the path:
 
 1. **In-memory signature verify only** — `Verifier.Verify` over an in-memory
@@ -285,7 +286,7 @@ jq '.metadata.component.name, (.components // [] | length)' \
 
 ## 简体中文
 
-`grantseal` 是使用 Go 1.27.3 **纯标准库**（`crypto/ed25519`、`crypto/rand`、
+`grantseal` 是使用 Go 1.27.4 **纯标准库**（`crypto/ed25519`、`crypto/rand`、
 `crypto/sha256`、`crypto/hmac`、`crypto/subtle`、`encoding/json`）实现的**离线软件
 授权**库与 CLI，不引入任何第三方依赖。它在签发端生成 Ed25519 签名的授权文件，在
 客户端以 **fail-closed**、对受支持入口返回错误而非 panic 的验证器进行校验。
@@ -334,6 +335,9 @@ jq '.metadata.component.name, (.components // [] | length)' \
 
 ### 快速开始
 
+请在仓库根目录运行下列命令。示例订阅从签发时起生效，2099 年到期。
+正式签发前，请按合同设置到期日和维护截止日。
+
 ```bash
 # 签发端:把密钥对生成到 gitignored 目录(私钥留在本地机器)。
 # ./_keys 已 gitignore;私钥绝不可提交。
@@ -354,37 +358,42 @@ go run ./cmd/license-tool verify -license customer.lic -pubkey ./_keys/k1-public
 忽略错误。
 
 ```go
-ring := license.NewKeyRing()
-_ = ring.AddPublicKeyBase64("k1", embeddedPublicKeyB64)
-
-mgr := license.NewManager(ring)
-res, err := mgr.LoadAndValidate("customer.lic", license.ValidationContext{
-    ProductID:      "acme-app",
-    ProductVersion: "1.4.0",
-})
-if err != nil {
-    switch license.CodeOf(err) {
-    case license.CodeExpired:
-        // 引导用户续期，并展示到期日
-    case license.CodeDeviceMismatch:
-        // 展示设备申请码，请用户重新绑定
-    case license.CodeClockRollback:
-        // 提示系统时钟异常，禁用与时间相关的功能
-    default:
-        // 判为无效；引导重新导入许可文件
+func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
+    ring := license.NewKeyRing()
+    if err := ring.AddPublicKeyBase64("k1", embeddedPublicKeyB64); err != nil {
+        return err
     }
-    return
-}
+    mgr := license.NewManager(ring)
+    res, err := mgr.LoadAndValidate("customer.lic", license.ValidationContext{
+        ProductID: "acme-app", ProductVersion: "1.4.0",
+    })
+    if err != nil {
+        switch license.CodeOf(err) {
+        case license.CodeExpired:
+            // 引导用户续期，并展示到期日
+        case license.CodeDeviceMismatch:
+            // 展示设备申请码，请用户重新绑定
+        case license.CodeClockRollback:
+            // 提示系统时钟异常，禁用与时间相关的功能
+        default:
+            // 判为无效；引导重新导入许可文件
+        }
+        return err
+    }
 
-if err := res.RequireFeature("api"); err != nil {
-    // license.CodeOf(err) == license.CodeFeatureUnavailable
-    // （CodeFeatureDenied 是同一 wire code 的 Go 别名）
-}
-// 席位配额 fail-closed：未声明 "max_seats" 会返回 CodeLimitRequired（而非静默无限制）。
-// 若需要“未声明即无限制”的宽松语义，请改用 CheckLimit。
-if err := res.RequireLimit("max_seats", seatsInUse); err != nil {
-    // license.CodeOf(err) == license.CodeLimitExceeded / CodeLimitRequired /
-    // CodeInvalidLimits
+    if err := res.RequireFeature("api"); err != nil {
+        // license.CodeOf(err) == license.CodeFeatureUnavailable
+        // （CodeFeatureDenied 是同一 wire code 的 Go 别名）
+        return err
+    }
+    // 席位配额 fail-closed：未声明 "max_seats" 会返回 CodeLimitRequired（而非静默无限制）。
+    // 若需要“未声明即无限制”的宽松语义，请改用 CheckLimit。
+    if err := res.RequireLimit("max_seats", seatsInUse); err != nil {
+        // license.CodeOf(err) == license.CodeLimitExceeded / CodeLimitRequired /
+        // CodeInvalidLimits
+        return err
+    }
+    return nil
 }
 ```
 
@@ -434,17 +443,11 @@ if err := res.RequireLimit("max_seats", seatsInUse); err != nil {
 CI 在 Linux、macOS 和 Windows 上运行测试，在 Linux 上执行竞态检测，并对授权信封解析
 执行短时 fuzz。覆盖率与性能数据详见《质量说明》与《性能基准》。
 
-- **覆盖率：** `go test ./... -covermode=atomic` 的总语句覆盖率来自唯一机器可读事实来源
-  （[`.github/go-test-report.json`](./.github/go-test-report.json)），CI 门禁取该实测
-  总覆盖率的向下取整。具体百分比与分包细节由 `ci-recipes grantseal generate-quality-docs`
+- **覆盖率：** `go test ./cmd/... ./internal/... ./pkg/... -covermode=atomic` 的总语句覆盖率来自唯一机器可读事实来源
+  （[`.github/go-test-report.json`](./.github/go-test-report.json)），CI 要求总覆盖率至少 93%，
+  各包至少 88%。具体百分比与分包细节由 `ci-recipes grantseal generate-quality-docs`
   生成到 [`docs/zhCN/quality.md`](./docs/zhCN/quality.md)（请勿手工编辑），顶部
   Coverage 徽章由 CI 基于同一次运行生成。
-- **性能：** 在 Apple M5 / darwin/arm64 / `go1.26.6` 环境中，典型授权样本的纯内存完整
-  校验约为 `33904 ns/op`、`6072 B/op`、`41 allocs/op`；纯内存验签约 `34552 ns/op`；
-  信封解析约 `2738 ns/op`（`-count=5` 中位数）。该结果用于说明测试环境中的实现成本，
-  不承诺所有设备获得相同数值。完整方法与各路径结果（含环境与 commit SHA）见
-  [`docs/zhCN/performance.md`](./docs/zhCN/performance.md)。
-
 验证在不同路径上有各异的开销与副作用：
 
 1. **纯内存验签** —— 对内存中的信封调用 `Verifier.Verify`，无磁盘 I/O、无策略校验。

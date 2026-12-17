@@ -30,10 +30,9 @@ type IssueRequest struct {
 	Metadata          map[string]string
 }
 
-// BuildPayload assembles a validated Payload, generating a cryptographically
-// random license_id and serial_number when the request omits them. It runs the
-// same static validation the client enforces so issuers cannot mint invalid
-// licenses.
+// BuildPayload assembles a Payload, generating a cryptographically random
+// license_id and serial_number when the request omits them. SignPayload runs
+// the full issuance checks after it stamps the key_id.
 func BuildPayload(req IssueRequest) (*license.Payload, error) {
 	issuedAt := time.Now().UTC()
 	if req.IssuedAt != nil {
@@ -83,6 +82,16 @@ func BuildPayload(req IssueRequest) (*license.Payload, error) {
 	return p, nil
 }
 
+// ValidateForIssue checks a populated payload before issuing or renewing it.
+// The version checks apply to new issuance only, keeping the v2 reader stable.
+func ValidateForIssue(p *license.Payload) error {
+	if err := license.ValidatePayloadStatic(p); err != nil {
+		return err
+	}
+	_, err := p.VersionConstraint.CheckForIssue()
+	return err
+}
+
 // Issue builds and signs a license in one step, returning the envelope. It runs
 // full static validation (with the signer's key_id stamped) so issuers cannot
 // mint structurally invalid licenses via this path.
@@ -93,13 +102,6 @@ func Issue(s *Signer, req IssueRequest) (*license.Envelope, error) {
 	p, err := BuildPayload(req)
 	if err != nil {
 		return nil, err
-	}
-	p.KeyID = s.KeyID()
-	if p.SchemaVersion == 0 {
-		p.SchemaVersion = license.LicenseSchemaVersion
-	}
-	if err := license.ValidatePayloadStatic(p); err != nil {
-		return nil, fmt.Errorf("issuer: invalid license: %w", err)
 	}
 	return s.SignPayload(p)
 }

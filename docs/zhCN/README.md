@@ -4,7 +4,7 @@
 
 相关文档：[架构](./architecture.md) · [质量与覆盖率](./quality.md) · [性能](./performance.md) · [安全](../../SECURITY.md)
 
-grantseal 是使用 Go 1.27.3 **纯标准库**实现的离线软件授权库与 CLI。它负责签发、
+grantseal 是使用 Go 1.27.4 **纯标准库**实现的离线软件授权库与 CLI。它负责签发、
 验证与管理基于 **Ed25519** 签名的授权文件，支持设备绑定、功能/额度门禁、带宽限期
 的到期策略、时钟回拨检测以及签名撤销列表。它的目标是提高伪造与离线篡改的成本——
 而非让软件不可破解；诚实的边界见 [`../../SECURITY.md`](../../SECURITY.md)。
@@ -29,7 +29,7 @@ examples/          客户端集成 + 批量签发配置
 
 - `schema_version`：仅接受 `2`，未知版本直接拒绝。
 - `license_id` / `serial_number`：签发时用 `crypto/rand` 生成。
-- `product_id`：调用方传入时必须匹配。
+- `product_id`：必填，默认必须与调用方提供的产品标识匹配。
 - `edition`：`trial`/`basic`/`professional`/`enterprise`（白名单）。
 - `license_type`：`trial`/`subscription`/`lifetime`（白名单）。`trial` 与 `subscription` **必须**带 `expires_at`；`lifetime` **不得**带 `expires_at` 且永不过期。
 - `issued_at` / `not_before` / `expires_at`：RFC3339 UTC。`issued_at` 不得晚于 `expires_at`，`not_before` 不得早于 `issued_at`；`lifetime` 无 `expires_at` 即永久。
@@ -48,18 +48,12 @@ examples/          客户端集成 + 批量签发配置
 
 ## 验证流程
 
-读取文件（≤ 64 KiB）→ 解析信封 → 校验算法为 `Ed25519` → 在公钥环中解析
-`key_id`（启用/未撤销/在有效期内）→ 用规范化 payload 验签 → 校验 payload 的
-`key_id` 与 schema →**验签成功后**再执行防回拨（加载/校验/保存状态，伪造输入不会
-污染受信时间高水位线）→ 枚举白名单 + `license_type` 时间语义 → 撤销检查 →
-时间校验（not_before / 到期 / 宽限）→ 设备绑定 → 产品/版本 → 返回**只读**
-`ValidationResult`。
-
-回拨状态文件损坏时，按 `license_type` fail-closed：`trial`/`subscription` 直接
-拒绝（`LICENSE_STATE_INTEGRITY_FAILURE`），且损坏状态**绝不会被静默重置**；
-`lifetime`（与时间无关）根本不参与防回拨——不会为其读取、写入或重置状态文件。
-任一步失败均 **fail-closed**，返回稳定的 `LICENSE_*` 错误码；非法输入对受支持入口
-返回 error 而非 panic（CI 持续以 fuzz/race 验证）。
+1. 读取不超过 64 KiB 的授权文件，默认要求调用方提供产品标识。
+2. 解析信封，验证 Ed25519 签名，核对载荷内的密钥标识、密钥在签发时的有效性及规范化编码。
+3. 校验数据格式、必填字段、签发时间、撤销状态、产品标识、生效时间、版本和设备绑定，再判断是否到期或处于宽限期。
+4. 若启用了防回拨存储，仅对有效或处于宽限期的试用和订阅许可检查并保存状态。状态文件损坏时返回
+   `LICENSE_STATE_INTEGRITY_FAILURE`。永久许可不会读写或重置该文件。
+5. 返回只读的 `ValidationResult`。失败时按稳定的 `LICENSE_*` 错误码处理。
 
 ## 签发配置
 
@@ -69,7 +63,7 @@ examples/          客户端集成 + 批量签发配置
 
 - **`key_id`** *(必填)* —— 签名密钥 ID，须与传给 `issue` 的私钥一致，并记录在信封
   中。示例：`"k1"`。
-- **`product_id`** *(建议)* —— 该许可对应的产品；客户端不匹配时返回
+- **`product_id`** *(必填)* —— 该许可对应的产品；客户端不匹配时返回
   `LICENSE_PRODUCT_MISMATCH`。示例：`"acme-app"`。
 - **`customer_id`** —— 稳定的客户标识。示例：`"cust_00042"`。
 - **`customer_name`** —— 可读的客户名称。示例：`"ACME Corporation"`。
@@ -103,6 +97,8 @@ examples/          客户端集成 + 批量签发配置
 
 ## CLI 用法
 
+在仓库根目录执行。示例订阅在签发时生效，2099 年到期。正式签发前，请按合同设置到期日和维护截止日。
+
 ```bash
 # 生成密钥对到 gitignored 目录(私钥留在本地,权限 0600)。
 # ./_keys 已 gitignore;私钥绝不可提交。
@@ -126,10 +122,10 @@ go run ./cmd/license-tool inspect -license customer.lic -pubkey ./_keys/k1-publi
 go run ./cmd/license-tool fingerprint -namespace acme-app -json
 go run ./cmd/license-tool fingerprint -namespace acme-app -request-code
 
-# 构建签名撤销列表(v2:必须带 -sequence,并提供 -ttl 或 -expires-at)。
-# sequence 是单调递增的发布计数,客户端以其作为高水位以拒绝被重放的旧列表。
+# 同一份撤销列表沿用 -list-id，每次发布递增 -sequence。
+# v2 还需要提供 -ttl 或 -expires-at，二选一。
 go run ./cmd/license-tool revoke-list -key ./_keys/k1-private.key -key-id k1 \
-  -ids lic_abc,lic_def -sequence 1 -ttl 8760h -out revoked.json
+  -ids lic_abc,lic_def -list-id acme-revocation -sequence 1 -ttl 8760h -out revoked.json
 
 # 打印 license-tool 版本
 go run ./cmd/license-tool version
@@ -153,22 +149,29 @@ brew install soulteary/tap/grantseal
 > 挂载私钥，绝不打进镜像，且私钥只保存在受信任的签发端机器上。
 
 ```bash
-# 签发端:把密钥对生成到宿主机目录,切勿打进镜像。
-# ./_keys 已 gitignore;私钥绝不可提交或打进镜像。
-docker run --rm -v "$PWD/_keys:/work/_keys" soulteary/grantseal:latest \
-  keygen -key-id k1 -out-dir /work/_keys
+# 在宿主机上分别存放密钥和签发的许可文件。
+mkdir -p examples/out/docker/keys examples/out/docker/licenses
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD/examples/out/docker/keys:/work/keys" \
+  soulteary/grantseal:latest \
+  keygen -key-id k1 -out-dir /work/keys
 
-# 以只读方式挂载私钥来签发授权
-docker run --rm \
-  -v "$PWD/_keys:/work/_keys:ro" \
-  -v "$PWD:/work" \
+# 签发时只读挂载私钥和配置文件。
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD/examples/out/docker/keys/k1-private.key:/work/keys/k1-private.key:ro" \
+  -v "$PWD/examples/issue-config.json:/work/examples/issue-config.json:ro" \
+  -v "$PWD/examples/out/docker/licenses:/work/licenses" \
   soulteary/grantseal:latest \
   issue -config /work/examples/issue-config.json \
-  -key /work/_keys/k1-private.key -out /work/customer.lic
+  -key /work/keys/k1-private.key -out /work/licenses/customer.lic
 
-# 客户端验证只需公钥(必须带 -product,把校验限定到具体的 product_id)
-docker run --rm -v "$PWD:/work" soulteary/grantseal:latest \
-  verify -license /work/customer.lic -pubkey /work/_keys/k1-public.key -product acme-app
+# 验证时只需挂载公钥和许可文件。示例许可包含版本约束，请传入产品版本。
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD/examples/out/docker/licenses/customer.lic:/work/licenses/customer.lic:ro" \
+  -v "$PWD/examples/out/docker/keys/k1-public.key:/work/keys/k1-public.key:ro" \
+  soulteary/grantseal:latest \
+  verify -license /work/licenses/customer.lic -pubkey /work/keys/k1-public.key \
+  -product acme-app -version 1.4.0
 ```
 
 ## 校验发布产物（供应链）
@@ -203,39 +206,47 @@ jq '.metadata.component.name' grantseal_<version>_<os>_<arch>.tar.gz.sbom.cdx.js
 ## 客户端集成（库）
 
 ```go
-ring := license.NewKeyRing()
-_ = ring.AddPublicKeyBase64("k1", embeddedPublicKeyB64)
+func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
+    ring := license.NewKeyRing()
+    if err := ring.AddPublicKeyBase64("k1", embeddedPublicKeyB64); err != nil {
+        return err
+    }
 
-mgr := license.NewManager(ring)
-res, err := mgr.LoadAndValidate("customer.lic", license.ValidationContext{
-    ProductID:      "acme-app",
-    ProductVersion: "1.4.0",
-})
-if err != nil {
-    // license.CodeOf(err) 返回稳定的 LICENSE_* 码，可用于 UX 提示
-    return
-}
+    mgr := license.NewManager(ring)
+    res, err := mgr.LoadAndValidate("customer.lic", license.ValidationContext{
+        ProductID:      "acme-app",
+        ProductVersion: "1.4.0",
+    })
+    if err != nil {
+        // license.CodeOf(err) 返回稳定的 LICENSE_* 码，可用于 UX 提示
+        return err
+    }
 
-// 只读结果门面，用于功能/额度门禁：
-if err := res.RequireFeature("api"); err != nil {
-    // license.CodeOf(err) == license.CodeFeatureUnavailable（"LICENSE_FEATURE_UNAVAILABLE"）
-    // （CodeFeatureDenied 是指向同一 wire code 的 Go 别名）
+    // 只读结果门面，用于功能/额度门禁：
+    if err := res.RequireFeature("api"); err != nil {
+        // license.CodeOf(err) == license.CodeFeatureUnavailable（"LICENSE_FEATURE_UNAVAILABLE"）
+        // （CodeFeatureDenied 是指向同一 wire code 的 Go 别名）
+        return err
+    }
+    if err := res.CheckLimit("max_seats", seatsInUse); err != nil {
+        // license.CodeOf(err) == license.CodeLimitExceeded（"LICENSE_LIMIT_EXCEEDED"）
+        // 注意：license 未声明的 key 视为“无限制”，返回 nil。
+        return err
+    }
+    // fail-closed 替代方案：RequireLimit 对未声明的 key 返回 CodeLimitRequired，
+    // 对负数 current 返回 CodeInvalidLimits。
+    if err := res.RequireLimit("max_seats", seatsInUse); err != nil {
+        // license.CodeOf(err) == CodeLimitExceeded / CodeLimitRequired / CodeInvalidLimits
+        return err
+    }
+    _ = res.GetEdition()        // Edition
+    _ = res.GetExpiration()     // *time.Time（lifetime 为 nil）
+    _ = res.GetRemainingDays()  // lifetime 返回 -1（license.PerpetualRemainingDays）
+    _ = res.RemainingTime()     // time.Duration
+    _ = res.KeyID()             // 验签通过的签名 key_id
+    _ = res.DeviceMatched()     // 设备绑定是否满足
+    return nil
 }
-if err := res.CheckLimit("max_seats", seatsInUse); err != nil {
-    // license.CodeOf(err) == license.CodeLimitExceeded（"LICENSE_LIMIT_EXCEEDED"）
-    // 注意：license 未声明的 key 视为“无限制”，返回 nil。
-}
-// fail-closed 替代方案：RequireLimit 对未声明的 key 返回 CodeLimitRequired，
-// 对负数 current 返回 CodeInvalidLimits。
-if err := res.RequireLimit("max_seats", seatsInUse); err != nil {
-    // license.CodeOf(err) == CodeLimitExceeded / CodeLimitRequired / CodeInvalidLimits
-}
-_ = res.GetEdition()        // Edition
-_ = res.GetExpiration()     // *time.Time（lifetime 为 nil）
-_ = res.GetRemainingDays()  // lifetime 返回 -1（license.PerpetualRemainingDays）
-_ = res.RemainingTime()     // time.Duration
-_ = res.KeyID()             // 验签通过的签名 key_id
-_ = res.DeviceMatched()     // 设备绑定是否满足
 ```
 
 ### 结果门面与错误码

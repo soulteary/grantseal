@@ -91,7 +91,7 @@ func TestRunUsageErrorsExitTwo(t *testing.T) {
 		{"bad number sequence", []string{"revoke-list", "-key", privPath, "-key-id", "k1", "-sequence", "not-a-number"}},
 
 		// Malformed user input parsed by the command body -> usage (2).
-		{"bad RFC3339 expires-at", []string{"revoke-list", "-key", privPath, "-key-id", "k1", "-ids", "lic_a", "-sequence", "1", "-expires-at", "nope"}},
+		{"bad RFC3339 expires-at", []string{"revoke-list", "-key", privPath, "-key-id", "k1", "-ids", "lic_a", "-list-id", "acme", "-sequence", "1", "-expires-at", "nope"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

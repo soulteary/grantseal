@@ -5,6 +5,50 @@ import (
 	"strings"
 )
 
+// CheckForIssue checks version fields using the client's SemVer rules. It
+// returns a non-fatal warning for a redundant maintenance setting and an error
+// for malformed versions or an empty version range. It does not change how
+// existing v2 licenses are interpreted by the verifier.
+func (vc VersionConstraint) CheckForIssue() (warning string, err error) {
+	var min, max, covered semver
+	for _, field := range []struct {
+		name, value string
+		dst         *semver
+	}{
+		{"min_version", vc.MinVersion, &min},
+		{"max_version", vc.MaxVersion, &max},
+		{"covered_max_version", vc.CoveredMaxVersion, &covered},
+	} {
+		if field.value == "" {
+			continue
+		}
+		v, ok := parseVersion(field.value)
+		if !ok {
+			return "", newError(CodeVersionUnsupported, field.name+" must be a valid SemVer (MAJOR.MINOR.PATCH)", nil)
+		}
+		*field.dst = v
+	}
+	if vc.MinVersion != "" && vc.MaxVersion != "" && min.compare(max) > 0 {
+		return "", newError(CodeVersionUnsupported, "min_version exceeds max_version", nil)
+	}
+	if vc.CoveredMaxVersion == "" {
+		if vc.MaintenanceUntil != nil && vc.MinVersion == "" {
+			return "maintenance_until has no version ceiling without covered_max_version or min_version", nil
+		}
+		return "", nil
+	}
+	if vc.MaintenanceUntil == nil {
+		return "covered_max_version has no effect without maintenance_until", nil
+	}
+	if vc.MinVersion != "" && covered.compare(min) < 0 {
+		return "", newError(CodeVersionUnsupported, "covered_max_version is below min_version", nil)
+	}
+	if vc.MaxVersion != "" && covered.compare(max) > 0 {
+		return "covered_max_version exceeds max_version, so max_version remains the effective ceiling", nil
+	}
+	return "", nil
+}
+
 // Version bounds. These cap the work and memory a single comparison can incur
 // and reject absurd input rather than attempting to compare it.
 const (

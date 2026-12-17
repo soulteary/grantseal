@@ -6,7 +6,7 @@ Thanks for your interest in improving grantseal.
 
 ## Ground rules
 
-- **Go 1.27.3, standard library only.** Do not add third-party dependencies. The
+- **Go 1.27.4, standard library only.** Do not add third-party dependencies. The
   crypto surface is intentionally limited to `crypto/ed25519`, `crypto/rand`,
   `crypto/sha256`, `crypto/hmac`, `crypto/subtle`, and `encoding/json`.
 - **Never commit private keys** or any secret. Tests must generate ephemeral
@@ -25,7 +25,7 @@ gofmt -l .                 # must print nothing
 go vet ./...
 go build ./...
 go test ./... -race
-go test ./pkg/license -run=Fuzz -fuzz=Fuzz -fuzztime=20s
+go test ./pkg/license -run='^$' -fuzz='^FuzzParseEnvelope$' -fuzztime=20s
 ```
 
 All of the above must pass before opening a PR.

@@ -5,8 +5,7 @@
   "customer_name": "ACME Corporation",
   "edition": "professional",
   "license_type": "subscription",
-  "not_before": "2026-01-01T00:00:00Z",
-  "expires_at": "2027-01-01T00:00:00Z",
+  "expires_at": "2099-01-01T00:00:00Z",
   "grace_period_days": 14,
   "features": ["export_pdf", "webhooks"],
   "limits": {
@@ -19,7 +18,7 @@
   "version_constraint": {
     "min_version": "1.0.0",
     "max_version": "2.0.0",
-    "maintenance_until": "2027-06-30T00:00:00Z",
+    "maintenance_until": "2098-06-30T00:00:00Z",
     "covered_max_version": "1.9.0"
   },
   "metadata": {
