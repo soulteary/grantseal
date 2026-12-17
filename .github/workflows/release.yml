@@ -22,7 +22,7 @@ on:
         type: string
 
 # Serialize releases per tag so the tag-push and release-published events that
-# a single web release can emit cannot run the pipeline twice concurrently.
+# a single web release can emit inspect the preceding run before building.
 concurrency:
   group: release-${{ github.event.release.tag_name || github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
@@ -39,15 +39,15 @@ env:
 jobs:
   # Resolve the ONE tag this run releases, regardless of which event triggered
   # it, and expose it (with and without the leading `v`) to every downstream
-  # job. This is the single source of truth that replaces the raw
-  # GITHUB_REF_NAME, which is the branch name (not a tag) under
-  # workflow_dispatch.
+  # job. Require the tag ref for dispatch so the signing identity agrees.
   setup:
-    name: resolve release tag
+    name: resolve tag and check for verified publication
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
     outputs:
+      reuse: ${{ steps.previous.outputs.reuse }}
       tag: ${{ steps.resolve.outputs.tag }}
       version: ${{ steps.resolve.outputs.version }}
     steps:
@@ -66,8 +66,12 @@ jobs:
             push)              tag="$REF_NAME" ;;
             *)                 tag="$REF_NAME" ;;
           esac
-          if [ -z "$tag" ]; then
-            echo "error: could not resolve a release tag for event '$EVENT_NAME'" >&2
+          if [ "$GITHUB_REF" != "refs/tags/$tag" ]; then
+            echo "Choose the exact release tag as the workflow ref and tag input." >&2
+            exit 1
+          fi
+          if ! git check-ref-format "refs/tags/$tag"; then
+            echo "error: could not resolve a valid release tag for event '$EVENT_NAME'" >&2
             exit 1
           fi
           case "$tag" in
@@ -78,21 +82,39 @@ jobs:
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
           echo "releasing tag: $tag (version ${tag#v})"
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          persist-credentials: false
+      - name: Skip only a previously verified publication
+        id: previous
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          decision="$(python3 scripts/release_state.py "$TAG" "$GITHUB_SHA")"
+          echo "$decision" >> "$GITHUB_OUTPUT"
+          if [ "$decision" = reuse=true ]; then
+            echo "Already published and verified $TAG at $GITHUB_SHA. No assets changed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   # Re-run the full quality gate at the tagged commit so a release can never be
   # cut from a state that would fail CI (tags can point at commits that never
   # went through the PR gate). This mirrors the ci.yml checks.
   gate:
     name: pre-release quality gate
     needs: [setup]
+    if: needs.setup.outputs.reuse != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Always gate the code at the tag being released, not whatever branch
-          # a workflow_dispatch happened to run from.
-          ref: ${{ needs.setup.outputs.tag }}
+          # Pin the event commit even if a tag is moved during the run.
+          ref: ${{ github.sha }}
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -124,9 +146,12 @@ jobs:
 
       - name: fuzz smoke (all targets)
         run: |
-          for t in FuzzParseEnvelope FuzzCanonicalBytes FuzzLoadRevocationList FuzzRollbackStateLoad; do
+          for t in FuzzParseEnvelope FuzzCanonicalBytes FuzzLoadRevocationList FuzzRollbackStateLoad FuzzV3License FuzzV3RevocationList; do
             go test ./pkg/license -run='^$' -fuzz="$t" -fuzztime=15s
           done
+
+      - name: Test release scripts offline
+        run: python3 -B -m unittest discover -s scripts -p 'test_*.py'
 
       - name: sensitive files
         run: ci-recipes grantseal check-sensitive-files .
@@ -156,18 +181,19 @@ jobs:
   # before anything becomes visible. The GitHub Release is created as a DRAFT
   # (release.draft: true in .goreleaser.yaml), so its tag/notes/assets stay
   # invisible to consumers until the final PROMOTE step flips it to published,
-  # which runs last, after attestation. On any failure the draft is never
-  # promoted and floating image tags are never reached, so consumers never see a
-  # half-verified release.
+  # after attestation. Web releases may already be visible, and Docker tags
+  # become visible when pushed, before GitHub draft promotion.
   # -------------------------------------------------------------------------
   release:
     name: goreleaser (build -> verify -> publish)
     needs: [setup, gate]
+    outputs:
+      manifest: ${{ steps.consumer.outputs.manifest }}
     runs-on: ubuntu-latest
     env:
       # Single source of truth for the tag/version across every step below,
       # resolved by the setup job so it is correct under push, release and
-      # workflow_dispatch alike (GITHUB_REF_NAME is a branch under dispatch).
+      # workflow_dispatch alike.
       RELEASE_TAG: ${{ needs.setup.outputs.tag }}
       RELEASE_VERSION: ${{ needs.setup.outputs.version }}
       # True when the run was triggered by publishing a GitHub Release from the
@@ -191,10 +217,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Build the exact tagged commit (not the dispatch branch), and keep
+          # Build the same immutable commit as the gate and keep
           # full history so the changelog can diff against the previous tag.
-          ref: ${{ needs.setup.outputs.tag }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
+
+      - name: Confirm the release tag still names the tested commit
+        run: test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$GITHUB_SHA"
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -269,7 +298,7 @@ jobs:
           # made the same-bytes check fail with "./checksums.txt: FAILED" while
           # all archives were OK. The published checksums.txt is instead verified
           # for correctness by the post-publish closed-loop step below (cosign
-          # verify-blob + `sha256sum -c --ignore-missing`).
+          # verify-blob + `sha256sum -c`).
           #
           # Write the snapshot OUTSIDE the git work tree ($RUNNER_TEMP). The
           # publish phase re-runs `goreleaser release --clean`, which refuses to
@@ -356,39 +385,8 @@ jobs:
           echo "SBOM(s) present:"; find dist -maxdepth 1 -name '*.sbom.cdx.json'
 
       # ---- PUBLISH (only after every check above passed) ----------------------
-      # Clean slate on the pre-existing Release (web-UI `release: published`
-      # trigger only). When a release is drafted/published from the web UI, the
-      # Release already exists and MAY carry assets from an earlier attempt or a
-      # hand-upload (e.g. a stale checksums.txt). goreleaser's
-      # `replace_existing_artifacts: true` overwrites assets it produces, but a
-      # leftover asset whose NAME differs from anything in this build would
-      # survive — and a consumer who downloads the whole release then runs
-      # `sha256sum -c checksums.txt` sees that stale file mismatch as a FAILED
-      # line. Delete every existing asset first so the published set is exactly
-      # what THIS verified build produces. No-op for tag-push / workflow_dispatch
-      # runs (goreleaser creates a fresh draft, so there is nothing to purge).
-      - name: purge stale assets on pre-existing release (web-UI trigger)
-        if: env.RELEASE_PREEXISTS == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          tag="$RELEASE_TAG"
-          echo "purging pre-existing assets from release $tag before publish"
-          # `gh release view` lists asset names; delete each so goreleaser
-          # re-uploads a clean, self-consistent set. Tolerate an empty list.
-          assets="$(gh release view "$tag" --json assets \
-            --jq '.assets[].name' 2>/dev/null || true)"
-          if [ -z "$assets" ]; then
-            echo "no pre-existing assets to purge"
-          else
-            while IFS= read -r name; do
-              [ -z "$name" ] && continue
-              echo "deleting stale asset: $name"
-              gh release delete-asset "$tag" "$name" --yes || true
-            done <<<"$assets"
-          fi
-
+      # Keep existing downloads intact. Only an explicit manual recovery
+      # may replace the assets of an unverified, non-empty release.
       - name: Log in to Docker Hub
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -410,7 +408,6 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           COSIGN_YES: "true"
 
       # Same-bytes guarantee (P1-3 / B4): assert the deterministically-rebuilt
@@ -437,19 +434,15 @@ jobs:
       # above cannot (a bad upload, a stale/duplicate asset left on the release,
       # a signature that doesn't match the published checksums file, etc.).
       #
-      # It deliberately mirrors README "Verify" section 1:1:
+      # Extend the README verification to all six supported platforms.
       #   1. cosign verify-blob the published checksums.txt against its published
       #      .sig/.pem, pinning our release-workflow OIDC identity.
-      #   2. sha256sum -c --ignore-missing checksums.txt over the downloaded
-      #      archives. --ignore-missing is REQUIRED: the download dir also holds
-      #      the .sig/.pem/.sbom.cdx.json/checksums.txt files, which are NOT (and
-      #      must not be) listed in checksums.txt; without it sha256sum would
-      #      error on those "unlisted"/"missing" entries. It ALSO means we assert
-      #      at least one archive was actually checked (guard below), so an empty
-      #      or truncated download can't pass vacuously.
-      # Runs on the freshly-published (draft or web) release BEFORE promote, so a
-      # failure here leaves an un-promoted draft that never reaches consumers.
+      #   2. Check every signed entry, and compare every downloaded archive
+      #      to its digest from the pre-publication build.
+      # A failure here prevents draft promotion. A pre-existing web release
+      # may already be visible and will require manual attention.
       - name: verify published release (cosign + checksums, consumer path)
+        id: consumer
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -474,16 +467,12 @@ jobs:
             --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
             checksums.txt
 
-          echo "2/2: sha256sum -c --ignore-missing checksums.txt"
-          # Confirm the manifest lists at least one archive AND that all listed,
-          # present files match. --ignore-missing skips the sig/pem/sbom files
-          # that legitimately are not in the manifest.
-          listed_archives="$(grep -c -E '  .*(\.tar\.gz|\.zip)$' checksums.txt || true)"
-          if [ "${listed_archives:-0}" -eq 0 ]; then
-            echo "error: checksums.txt lists no archives" >&2; exit 1
-          fi
-          sha256sum -c --ignore-missing checksums.txt
-          echo "published release $tag verified: checksums signed and consistent ($listed_archives archives)"
+          echo "2/2: verify the complete signed manifest and the exact built archives"
+          python3 "$GITHUB_WORKSPACE/scripts/release_state.py" "$tag" "$GITHUB_SHA" --check "$verify_dir"
+          sha256sum -c checksums.txt
+          sha256sum -c "$RUNNER_TEMP/pre-publish.sha256"
+          echo "dir=$verify_dir" >> "$GITHUB_OUTPUT"
+          echo "manifest=$(sha256sum checksums.txt | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
       # ---- ATTEST (build provenance / SLSA) ----------------------------------
       # Attest the released archives + checksums. Uses the job-scoped
@@ -521,9 +510,7 @@ jobs:
           push-to-registry: true
 
       # ---- PROMOTE (final visibility flip) -----------------------------------
-      # The ONLY step that makes the tag/release/assets visible to consumers.
-      # Runs last, so a failure in any prior verify/publish/attest step leaves
-      # the release as an invisible draft that can be discarded.
+      # For tag-driven drafts, promote after verification and attestation.
       #
       # For tag-push / workflow_dispatch runs goreleaser created a DRAFT, so
       # this flips it to published. For a web-triggered `release: published`
@@ -542,6 +529,123 @@ jobs:
             echo "promoting draft release $tag to published"
           fi
           gh release edit "$tag" --draft=false
+
+      - name: Bind the verified downloads to this release and commit
+        id: receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED: ${{ steps.consumer.outputs.dir }}
+        run: |
+          set -euo pipefail
+          name="$(python3 scripts/release_state.py "$RELEASE_TAG" "$(git rev-parse HEAD)" --record "$VERIFIED")"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Save verified release receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.receipt.outputs.name }}
+          path: ${{ steps.consumer.outputs.dir }}/checksums.txt
+          if-no-files-found: error
+
+  homebrew:
+    name: Prepare Homebrew update from verified checksums
+    needs: [setup, release]
+    if: >-
+      github.repository == 'soulteary/grantseal' &&
+      !contains(needs.setup.outputs.version, '-') &&
+      !contains(needs.setup.outputs.version, '+')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.setup.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Prepare formula and version table together
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST: ${{ needs.release.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          if [ "$latest" != "$TAG" ]; then
+            echo "Skipping Homebrew for $TAG. The latest stable release is $latest." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh release download "$TAG" --pattern checksums.txt --dir "$RUNNER_TEMP"
+          sums="$RUNNER_TEMP/checksums.txt"
+          test "$(sha256sum "$sums" | cut -d ' ' -f 1)" = "$MANIFEST"
+          tap="$RUNNER_TEMP/homebrew-tap"
+          git clone --quiet --depth 1 --branch main https://github.com/soulteary/homebrew-tap.git "$tap"
+          python3 scripts/update_homebrew.py --tag "$TAG" --checksums "$sums" --tap "$tap"
+          git -C "$tap" diff --check
+          patch="$RUNNER_TEMP/grantseal-homebrew.patch"
+          git -C "$tap" diff --binary -- Formula/grantseal.rb README.md > "$patch"
+          if [ -s "$patch" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Homebrew already matches $TAG." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Save the reviewable tap patch
+        if: steps.prepare.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: grantseal-homebrew-${{ needs.setup.outputs.tag }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/grantseal-homebrew.patch
+          if-no-files-found: error
+
+      - name: Open a tap pull request if configured
+        if: steps.prepare.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          AUTO_MERGE: ${{ vars.HOMEBREW_TAP_AUTO_MERGE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "Homebrew pending. Apply the uploaded grantseal-homebrew.patch in the tap and open a PR." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          cd "$RUNNER_TEMP/homebrew-tap"
+          repo=soulteary/homebrew-tap
+          branch="bump/grantseal-${TAG#v}"
+          title="grantseal ${TAG#v}"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "$title" -- Formula/grantseal.rb README.md
+          # A retry can find a pending PR or a push whose PR creation failed.
+          # Reuse only an identical tree. Never overwrite a maintainer's edits
+          # or enable automatic merging on a pre-existing branch.
+          existing="$(git ls-remote --heads origin "refs/heads/$branch")"
+          if [ -n "$existing" ]; then
+            git fetch --no-tags --depth 1 origin "refs/heads/$branch"
+            head="$(git rev-parse FETCH_HEAD)"
+            if [ "$(git rev-parse 'FETCH_HEAD^{tree}')" != "$(git rev-parse 'HEAD^{tree}')" ]; then
+              echo "Existing tap branch differs from the generated update. Review $branch." >&2
+              exit 1
+            fi
+            pr="$(gh pr list --repo "$repo" --base main --head "$branch" --state open \
+              --json headRefOid,url,isCrossRepository --jq ".[] | select(.isCrossRepository == false and .headRefOid == \"$head\") | .url")"
+            if [ -n "$pr" ]; then
+              echo "Existing Homebrew PR $pr. Merge settings unchanged." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            AUTO_MERGE=false
+          else
+            head="$(git rev-parse HEAD)"
+            git -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' \
+              push origin "HEAD:refs/heads/$branch"
+          fi
+          pr="$(gh pr create --repo "$repo" --base main --head "$branch" --title "$title" \
+            --body "Update the formula and version table from https://github.com/soulteary/grantseal/releases/tag/$TAG")"
+          echo "Homebrew PR $pr" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$AUTO_MERGE" = true ]; then
+            gh pr merge "$pr" --repo "$repo" --auto --squash --match-head-commit "$head"
+          fi
 
   report_release:
     name: Dispatch verified release reports

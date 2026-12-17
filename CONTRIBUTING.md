@@ -32,6 +32,10 @@ go test ./pkg/license -run='^$' -fuzz='^FuzzParseEnvelope$' -fuzztime=20s
 
 All of the above must pass before opening a PR.
 
+For the v3 interoperability check, use Python 3.9+ and OpenSSL 3.5+ on `PATH`.
+The [English](docs/enUS/CONTRIBUTING.md) and [Chinese](docs/zhCN/CONTRIBUTING.md)
+guides cover replaying the tests, recovering a release and reviewing the Homebrew update.
+
 ## Branch protection / PR flow
 
 `main` is the protected, release-bearing branch. The following are the project's

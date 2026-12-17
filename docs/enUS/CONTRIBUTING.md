@@ -16,3 +16,40 @@ root guide for details.
 Keep [v2](protocol-v2.md) frozen. Test [v3](protocol-v3.md) policy, purpose,
 rotation and migration. Run `go test ./cmd/license-tool -run TestPostQuantumDocumentation`
 to replay both languages. Generate test keys only at runtime.
+
+## Reproduce the v3 and delivery checks
+
+From the repository root, use Python 3.9+ and OpenSSL 3.5+ on `PATH`.
+On macOS with Homebrew, run `export PATH="$(brew --prefix openssl@3)/bin:$PATH"` first.
+
+```bash
+go test ./pkg/license -run '^FuzzV3(License|RevocationList)$' -count=1
+python3 pkg/license/testdata/v3/verify.py --live
+python3 -B -m unittest discover -s scripts -p 'test_*.py'
+```
+
+The Go command replays the v3 seeds. The cross-check covers ten public fixtures and
+eight fresh CLI documents. The last command tests the release and tap helpers offline.
+The Python and OpenSSL checks add no Go runtime dependencies.
+
+## Release recovery and Homebrew
+
+These instructions apply to tags containing [the new workflow](../../.github/workflows/release.yml).
+A tag push and a web publication for the same tag run serially. A duplicate can reuse
+a successful run only when its receipt matches the tag, commit, release ID and all
+asset digests. Missing or expired evidence for a nonempty release stops automatic
+publication. Check the existing files and workflow history before repair.
+Manual dispatch rebuilds the release and may replace matching assets. Select the exact
+tag both as the workflow ref and as the `tag` input. Older tags use their own workflows.
+
+For the latest stable release, the workflow checks the manifest digest again and updates
+the four macOS/Linux archive hashes, formula version and README row together in
+[soulteary/homebrew-tap](https://github.com/soulteary/homebrew-tap). If changes are needed,
+it uploads `grantseal-homebrew.patch`. Without `HOMEBREW_TAP_TOKEN`, apply the patch
+on a clean tap branch, review both files and open a PR. To automate the PR, configure
+that secret with contents and pull request write access scoped to the tap.
+Auto-merge is off by default. Set the repository variable `HOMEBREW_TAP_AUTO_MERGE=true`
+only if the tap allows it. The workflow requests squash merge for the generated commit.
+If the tap step fails after publication, inspect the patch and tap PR before retrying
+that step. Rebuilding the GitHub release is unnecessary.
+A retry reuses an existing branch or PR only if the entire tree matches. It leaves existing merge settings unchanged.

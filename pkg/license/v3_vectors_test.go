@@ -38,7 +38,7 @@ type interopDocument struct {
 	Input     string          `json:"signing_input_b64url"`
 }
 
-func readInteropPair(t *testing.T, name string) interopPair {
+func readInteropPair(t testing.TB, name string) interopPair {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("testdata", "v3", name+".json"))
 	if err != nil {

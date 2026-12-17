@@ -1,15 +1,18 @@
-"""Optional fixture check with Python 3 and OpenSSL >= 3.5 on PATH.
+"""Cross-check Grantseal signatures with Python 3 and OpenSSL >= 3.5 on PATH.
 
 Run 'python3 pkg/license/testdata/v3/verify.py' from the repository root.
-Uses only pinned public examples. This is not a general license verifier:
-no application policy, replay store or verification clock is evaluated.
+Pass --live to also build the CLI and verify its freshly issued v3 documents.
+Only signatures and encodings are tested. Application policy, replay state
+and the verification clock are outside this test.
 """
 
+import argparse
 import base64
 import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 
@@ -52,31 +55,27 @@ def verify_component(directory, algorithm, key, message, signature, context=None
     subprocess.run(args, cwd=directory, check=True, stdout=subprocess.DEVNULL)
 
 
-def check(directory, pair, algorithm, purpose):
-    doc = pair[purpose]
-    env = doc["envelope"]
-    kid = pair["key_id"]
+def check(directory, env, algorithm, purpose, kid, public_key, expected=None):
     version = 2 if algorithm == "Ed25519" else 3
-    if (pair["algorithm"] != algorithm or pair["protocol_version"] != version
-            or env["algorithm"] != algorithm or env["key_id"] != kid):
-        raise ValueError("unexpected algorithm, version or key ID")
+    if env["algorithm"] != algorithm or env["key_id"] != kid:
+        raise ValueError("unexpected algorithm or key ID")
 
     raw = decode(env["payload"])
     # These fixtures use integers, UTF-8 strings and no U+2028/U+2029.
     claims = json.loads(raw)
     canonical = json.dumps(claims, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    if (canonical != doc["canonical_utf8"] or raw != canonical.encode("utf-8")
+    if (raw != canonical.encode("utf-8")
             or claims["key_id"] != kid or claims["schema_version"] != 2):
         raise ValueError("nonmatching canonical claims")
 
     prefix = f"grantseal/{purpose}/v{version}\0"
     if version == 2:
-        public = decode(pair["public_key"])
+        public = decode(public_key)
         sig = decode(env["signature"])
     else:
         if env["protocol_version"] != 3 or env["purpose"] != purpose:
             raise ValueError("unexpected v3 header")
-        tag, suite, encoded = pair["public_key"].split(":")
+        tag, suite, encoded = public_key.split(":")
         if tag != "grantseal-public-v3" or suite != algorithm:
             raise ValueError("unexpected public key type")
         public = decode(encoded)
@@ -85,11 +84,12 @@ def check(directory, pair, algorithm, purpose):
         prefix += f"{algorithm}\0{kid}\0"
 
     message = prefix.encode("ascii") + raw
-    if message != decode(doc["signing_input_b64url"]):
-        raise ValueError("unexpected signing input")
+    if expected is not None and (canonical != expected["canonical_utf8"]
+                                 or message != decode(expected["signing_input_b64url"])):
+        raise ValueError("unexpected fixture claims or signing input")
     if algorithm != HYBRID:
         verify_component(directory, algorithm, public, message, sig)
-        return
+        return claims
 
     # RFC 10073, OID 1.3.6.1.5.5.7.6.48. The application context is empty.
     if len(public) != 1984 or len(sig) != 3373:
@@ -99,14 +99,62 @@ def check(directory, pair, algorithm, purpose):
            + b"\0" + hashlib.sha512(message).digest())
     verify_component(directory, "ML-DSA-65", public[:1952], rep, sig[:3309], label)
     verify_component(directory, "Ed25519", public[1952:], rep, sig[3309:])
+    return claims
+
+
+def check_vectors(directory):
+    for name, alg in CASES.items():
+        path = Path(__file__).with_name(name + ".json")
+        vector = json.loads(path.read_text(encoding="utf-8"))
+        version = 2 if alg == "Ed25519" else 3
+        if vector["algorithm"] != alg or vector["protocol_version"] != version:
+            raise ValueError("unexpected fixture algorithm or version")
+        for kind in ("license", "revocation"):
+            doc = vector[kind]
+            check(directory, doc["envelope"], alg, kind, vector["key_id"],
+                  vector["public_key"], expected=doc)
+            print(f"OK  {alg}  {kind}")
+
+
+def check_live(directory):
+    root = Path(__file__).resolve().parents[4]
+    tool = directory / ("license-tool.exe" if sys.platform == "win32" else "license-tool")
+    subprocess.run(["go", "build", "-o", tool, "./cmd/license-tool"], cwd=root, check=True)
+    for name, alg in CASES.items():
+        if alg == "Ed25519":
+            continue
+        work = directory / name
+        work.mkdir()
+
+        def run(command, *args):
+            subprocess.run([tool, command, "-algorithm", name, *args], cwd=work,
+                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        # Use the public example order. Never copy a private seed into a fixture.
+        run("keygen", "-key-id", "k1", "-out-dir", ".")
+        public = (work / "k1-public.key").read_text(encoding="ascii").rstrip("\r\n")
+        key = work / "k1-private.key"
+        run("issue", "-config", root / "examples/issue-config.json", "-key", key,
+            "-out", "order.lic")
+        order = json.loads((work / "order.lic").read_bytes())
+        claims = check(work, order, alg, "license", "k1", public)
+        run("revoke-list", "-key", key, "-key-id", "k1", "-list-id", "test",
+            "-sequence", "1", "-ttl", "24h", "-ids", claims["license_id"], "-out", "list.rev")
+        key.unlink()
+        rev = json.loads((work / "list.rev").read_bytes())
+        listing = check(work, rev, alg, "revocation", "k1", public)
+        if listing["revoked_license_ids"] != [claims["license_id"]]:
+            raise ValueError("revocation list does not match the signed license")
+        print(f"OK  {alg}  live license and revocation")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--live", action="store_true", help="also verify fresh CLI output")
+    options = parser.parse_args()
     subprocess.run(["openssl", "version"], check=True)
     with tempfile.TemporaryDirectory() as tmp:
-        for name, alg in CASES.items():
-            path = Path(__file__).with_name(name + ".json")
-            vector = json.loads(path.read_text(encoding="utf-8"))
-            for kind in ("license", "revocation"):
-                check(Path(tmp), vector, alg, kind)
-                print(f"OK  {alg}  {kind}")
+        directory = Path(tmp).resolve()
+        check_vectors(directory)
+        if options.live:
+            check_live(directory)
