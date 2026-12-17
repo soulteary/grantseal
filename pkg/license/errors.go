@@ -1,7 +1,7 @@
 // Package license implements client-side offline software-license verification.
 //
 // Security model (see SECURITY.md):
-//   - Ed25519 signatures only. PKCS#1v1.5/MD5/SHA-1/ECB/home-grown crypto are forbidden.
+//   - Frozen Ed25519 v2 or explicitly enabled post-quantum v3. PKCS#1v1.5/MD5/SHA-1/ECB/home-grown crypto are forbidden.
 //   - Signatures cover the complete canonical (deterministic sorted-key JSON) payload.
 //   - subtle.ConstantTimeCompare is used for sensitive comparisons.
 //   - This package NEVER contains private keys; it only verifies.
@@ -22,6 +22,8 @@ const (
 	CodeFileTooLarge          Code = "LICENSE_FILE_TOO_LARGE"
 	CodeMalformed             Code = "LICENSE_MALFORMED"
 	CodeUnsupportedAlgorithm  Code = "LICENSE_UNSUPPORTED_ALGORITHM"
+	CodeSignaturePolicy       Code = "LICENSE_SIGNATURE_POLICY"
+	CodeMigrationDenied       Code = "LICENSE_MIGRATION_DENIED"
 	CodeUnsupportedSchema     Code = "LICENSE_UNSUPPORTED_SCHEMA"
 	CodeKeyUnknown            Code = "LICENSE_KEY_UNKNOWN"
 	CodeKeyDisabled           Code = "LICENSE_KEY_DISABLED"
@@ -134,6 +136,8 @@ var (
 	ErrFileTooLarge          = &Error{Code: CodeFileTooLarge}
 	ErrMalformed             = &Error{Code: CodeMalformed}
 	ErrUnsupportedAlgorithm  = &Error{Code: CodeUnsupportedAlgorithm}
+	ErrSignaturePolicy       = &Error{Code: CodeSignaturePolicy}
+	ErrMigrationDenied       = &Error{Code: CodeMigrationDenied}
 	ErrUnsupportedSchema     = &Error{Code: CodeUnsupportedSchema}
 	ErrKeyUnknown            = &Error{Code: CodeKeyUnknown}
 	ErrKeyDisabled           = &Error{Code: CodeKeyDisabled}

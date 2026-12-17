@@ -1,0 +1,32 @@
+{
+  "origin": "grantseal v1.3.0 CLI source at e12292b1fd5a3d0908eea23abef75686d6826b98 (only report files changed after tag 8d0be2d17ba0aec86bde9e0e16fdbe7f3e01f61c)",
+  "protocol_version": 2,
+  "algorithm": "Ed25519",
+  "key_id": "fixture-v2",
+  "public_key": "3e0puTGdpVuKEWUfU-tM8HW_MzzzOmGSHaqxaAZS5dU=",
+  "verification_time": "2026-12-18T00:00:00Z",
+  "product_id": "grantseal-fixture",
+  "license_id": "license-vector-42",
+  "expected_code": "LICENSE_OK",
+  "expected_code_with_revocation": "LICENSE_REVOKED",
+  "license": {
+    "envelope": {
+      "algorithm": "Ed25519",
+      "key_id": "fixture-v2",
+      "payload": "eyJjdXN0b21lcl9pZCI6InRlc3QtY3VzdG9tZXIiLCJjdXN0b21lcl9uYW1lIjoi56S65L6LICYgRXhhbXBsZSA8QT4iLCJkZXZpY2VfYmluZGluZyI6eyJtb2RlIjoibm9uZSJ9LCJlZGl0aW9uIjoicHJvZmVzc2lvbmFsIiwiZXhwaXJlc19hdCI6IjIwMzEtMDEtMDFUMDA6MDA6MDBaIiwiZmVhdHVyZXMiOlsid2ViaG9va3MiLCJleHBvcnRfcGRmIl0sImdyYWNlX3BlcmlvZF9kYXlzIjowLCJpc3N1ZWRfYXQiOiIyMDI2LTEyLTE3VDE0OjUwOjMxLjA3Mzk5OFoiLCJrZXlfaWQiOiJmaXh0dXJlLXYyIiwibGljZW5zZV9pZCI6ImxpY2Vuc2UtdmVjdG9yLTQyIiwibGljZW5zZV90eXBlIjoic3Vic2NyaXB0aW9uIiwibGltaXRzIjp7Im1heF9wcm9qZWN0cyI6MTAsIm1heF9zZWF0cyI6N30sIm1ldGFkYXRhIjp7Im9yZGVyX2lkIjoiU08tMDA0MiIsInJlZ2lvbiI6ImV1In0sInByb2R1Y3RfaWQiOiJncmFudHNlYWwtZml4dHVyZSIsInNjaGVtYV92ZXJzaW9uIjoyLCJzZXJpYWxfbnVtYmVyIjoiREVNTy0wMDQyIiwidmVyc2lvbl9jb25zdHJhaW50Ijp7fX0=",
+      "signature": "VN52-9cqdPAxGIQQ9P-2LK7sBgidfef7GkH20wxEgtSA6k4lIlIL7og7kevXhMPSNOFazj_2v0bkInRHIUu3Ag=="
+    },
+    "canonical_utf8": "{\"customer_id\":\"test-customer\",\"customer_name\":\"示例 & Example <A>\",\"device_binding\":{\"mode\":\"none\"},\"edition\":\"professional\",\"expires_at\":\"2031-01-01T00:00:00Z\",\"features\":[\"webhooks\",\"export_pdf\"],\"grace_period_days\":0,\"issued_at\":\"2026-12-17T14:50:31.073998Z\",\"key_id\":\"fixture-v2\",\"license_id\":\"license-vector-42\",\"license_type\":\"subscription\",\"limits\":{\"max_projects\":10,\"max_seats\":7},\"metadata\":{\"order_id\":\"SO-0042\",\"region\":\"eu\"},\"product_id\":\"grantseal-fixture\",\"schema_version\":2,\"serial_number\":\"DEMO-0042\",\"version_constraint\":{}}",
+    "signing_input_b64url": "Z3JhbnRzZWFsL2xpY2Vuc2UvdjIAeyJjdXN0b21lcl9pZCI6InRlc3QtY3VzdG9tZXIiLCJjdXN0b21lcl9uYW1lIjoi56S65L6LICYgRXhhbXBsZSA8QT4iLCJkZXZpY2VfYmluZGluZyI6eyJtb2RlIjoibm9uZSJ9LCJlZGl0aW9uIjoicHJvZmVzc2lvbmFsIiwiZXhwaXJlc19hdCI6IjIwMzEtMDEtMDFUMDA6MDA6MDBaIiwiZmVhdHVyZXMiOlsid2ViaG9va3MiLCJleHBvcnRfcGRmIl0sImdyYWNlX3BlcmlvZF9kYXlzIjowLCJpc3N1ZWRfYXQiOiIyMDI2LTEyLTE3VDE0OjUwOjMxLjA3Mzk5OFoiLCJrZXlfaWQiOiJmaXh0dXJlLXYyIiwibGljZW5zZV9pZCI6ImxpY2Vuc2UtdmVjdG9yLTQyIiwibGljZW5zZV90eXBlIjoic3Vic2NyaXB0aW9uIiwibGltaXRzIjp7Im1heF9wcm9qZWN0cyI6MTAsIm1heF9zZWF0cyI6N30sIm1ldGFkYXRhIjp7Im9yZGVyX2lkIjoiU08tMDA0MiIsInJlZ2lvbiI6ImV1In0sInByb2R1Y3RfaWQiOiJncmFudHNlYWwtZml4dHVyZSIsInNjaGVtYV92ZXJzaW9uIjoyLCJzZXJpYWxfbnVtYmVyIjoiREVNTy0wMDQyIiwidmVyc2lvbl9jb25zdHJhaW50Ijp7fX0="
+  },
+  "revocation": {
+    "envelope": {
+      "algorithm": "Ed25519",
+      "key_id": "fixture-v2",
+      "payload": "eyJleHBpcmVzX2F0IjoiMjAyNy0wMS0wMVQwMDowMDowMFoiLCJpc3N1ZWRfYXQiOiIyMDI2LTEyLTE3VDE0OjUwOjMxLjA5Njg4MloiLCJrZXlfaWQiOiJmaXh0dXJlLXYyIiwibGlzdF9pZCI6ImZpeHR1cmUtcmV2b2NhdGlvbnMiLCJyZXZva2VkX2xpY2Vuc2VfaWRzIjpbImxpY2Vuc2UtdmVjdG9yLTQyIiwiYW5vdGhlci1pZCJdLCJzY2hlbWFfdmVyc2lvbiI6Miwic2VxdWVuY2UiOjd9",
+      "signature": "_7S7hGC2xx3C-Q_sYNNKg6cyr7203oYVn_NCgPedd9FPVXcvSo1QmfpVEASyBjLjmtjdhm6mIxWFNfoUk_G3BA=="
+    },
+    "canonical_utf8": "{\"expires_at\":\"2027-01-01T00:00:00Z\",\"issued_at\":\"2026-12-17T14:50:31.096882Z\",\"key_id\":\"fixture-v2\",\"list_id\":\"fixture-revocations\",\"revoked_license_ids\":[\"license-vector-42\",\"another-id\"],\"schema_version\":2,\"sequence\":7}",
+    "signing_input_b64url": "Z3JhbnRzZWFsL3Jldm9jYXRpb24vdjIAeyJleHBpcmVzX2F0IjoiMjAyNy0wMS0wMVQwMDowMDowMFoiLCJpc3N1ZWRfYXQiOiIyMDI2LTEyLTE3VDE0OjUwOjMxLjA5Njg4MloiLCJrZXlfaWQiOiJmaXh0dXJlLXYyIiwibGlzdF9pZCI6ImZpeHR1cmUtcmV2b2NhdGlvbnMiLCJyZXZva2VkX2xpY2Vuc2VfaWRzIjpbImxpY2Vuc2UtdmVjdG9yLTQyIiwiYW5vdGhlci1pZCJdLCJzY2hlbWFfdmVyc2lvbiI6Miwic2VxdWVuY2UiOjd9"
+  }
+}

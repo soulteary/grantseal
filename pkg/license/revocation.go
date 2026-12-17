@@ -19,7 +19,7 @@ type RevocationProvider interface {
 
 // RevocationList is the signed body of an offline revocation list. It is
 // authenticated exactly like a license: canonicalized, signed with the issuer's
-// Ed25519 private key (revocation signing domain), and verified client-side
+// selected signing key (revocation domain), and verified client-side
 // against the KeyRing.
 //
 // Schema v2 adds replay-resistance metadata over the legacy v1 shape:
@@ -54,7 +54,9 @@ type RevocationEnvelope struct {
 // signedRevocation is the concrete RevocationProvider produced after verifying
 // a RevocationEnvelope. Its lookup set is immutable after construction.
 type signedRevocation struct {
-	set map[string]struct{}
+	set       map[string]struct{}
+	algorithm Algorithm
+	legacyV1  bool
 }
 
 // IsRevoked reports whether licenseID is present in the verified list.
@@ -313,16 +315,51 @@ func LoadRevocationList(ring *KeyRing, data []byte, now time.Time) (RevocationPr
 // Order of checks: verify -> validateRevocationV2Static -> (when required)
 // freshness -> replay.
 func LoadRevocationListWithPolicy(ring *KeyRing, data []byte, now time.Time, pol RevocationPolicy) (RevocationProvider, error) {
+	return LoadRevocationListWithSignaturePolicy(ring, data, now, pol, SignaturePolicy{Mode: LegacyOnly})
+}
+
+// LoadRevocationListWithSignaturePolicy authenticates both the suite and
+// purpose before advancing the existing list's replay high-water mark.
+func LoadRevocationListWithSignaturePolicy(ring *KeyRing, data []byte, now time.Time, pol RevocationPolicy, policy SignaturePolicy) (RevocationProvider, error) {
+	if ring == nil {
+		return nil, newError(CodeKeyUnknown, "missing revocation key ring", nil)
+	}
 	// Resolve the exported RequireFresh field to the value actually enforced so
 	// it never misreports (fail-closed: only WithoutFreshness relaxes it).
 	pol.RequireFresh = pol.requireFresh()
 	now = now.UTC()
+	if policy.Mode != LegacyOnly {
+		e, err := parseDocument(data, PurposeRevocation)
+		if err != nil {
+			return nil, err
+		}
+		if e != nil {
+			raw, key, err := e.authenticate(ring, now, policy)
+			if err != nil {
+				return nil, err
+			}
+			rl, _, err := decodeRevocation(raw, e.KeyID, false)
+			if err != nil {
+				return nil, err
+			}
+			if rl.SchemaVersion != RevocationSchemaVersion {
+				return nil, newError(CodeUnsupportedSchema, "v3 requires current revocation claims", nil)
+			}
+			if err := ring.CheckKeyPolicy(key, rl.IssuedAt); err != nil {
+				return nil, err
+			}
+			return acceptList(rl, raw, now, pol, e.Algorithm)
+		}
+	}
 	env, err := ParseRevocationEnvelope(data)
 	if err != nil {
 		return nil, err
 	}
 	if !env.Algorithm.Valid() {
 		return nil, newError(CodeUnsupportedAlgorithm, "unsupported algorithm "+string(env.Algorithm), nil)
+	}
+	if err := policy.check(env.Algorithm, now); err != nil {
+		return nil, err
 	}
 	entry, err := ring.Lookup(env.KeyID, now)
 	if err != nil {
@@ -348,10 +385,10 @@ func LoadRevocationListWithPolicy(ring *KeyRing, data []byte, now time.Time, pol
 	// Legacy v1: only proceed when explicitly opted in. v1 carries no
 	// freshness/replay metadata, so freshness and anti-replay are skipped.
 	if rl.SchemaVersion == 1 {
-		if !pol.AllowLegacyV1 {
+		if !pol.AllowLegacyV1 || policy.MinProtocolVersion > 0 {
 			return nil, newError(CodeUnsupportedSchema, "legacy v1 revocation list rejected (enable RevocationPolicy.AllowLegacyV1 to accept)", nil)
 		}
-		return buildProvider(rl)
+		return buildProvider(rl, AlgorithmEd25519)
 	}
 
 	// A v2 list MUST be signed with the v2 domain, never the legacy bare-bytes
@@ -360,6 +397,10 @@ func LoadRevocationListWithPolicy(ring *KeyRing, data []byte, now time.Time, pol
 		return nil, newError(CodeSignatureInvalid, "v2 revocation must use domain-separated signature", nil)
 	}
 
+	return acceptList(rl, canonical, now, pol, env.Algorithm)
+}
+
+func acceptList(rl *RevocationList, canonical []byte, now time.Time, pol RevocationPolicy, alg Algorithm) (RevocationProvider, error) {
 	// v2 STRUCTURAL invariants are enforced UNCONDITIONALLY, before any
 	// time-relative freshness check and regardless of WithoutFreshness. A
 	// structurally malformed list is never trusted even when replaying an
@@ -375,7 +416,7 @@ func LoadRevocationListWithPolicy(ring *KeyRing, data []byte, now time.Time, pol
 	if err := checkRevocationReplay(rl, canonical, pol); err != nil {
 		return nil, err
 	}
-	return buildProvider(rl)
+	return buildProvider(rl, alg)
 }
 
 // validateRevocationV2Static enforces the schema-v2 structural invariants that
@@ -430,6 +471,10 @@ func verifyRevocationSignature(pub ed25519.PublicKey, canonical, sig []byte, env
 		legacySigned = true
 	}
 
+	return decodeRevocation(canonical, envKeyID, legacySigned)
+}
+
+func decodeRevocation(canonical []byte, envKeyID string, legacySigned bool) (*RevocationList, bool, error) {
 	var rl RevocationList
 	dec := json.NewDecoder(bytes.NewReader(canonical))
 	dec.DisallowUnknownFields()
@@ -508,14 +553,14 @@ func sha256Sum(b []byte) []byte {
 }
 
 // buildProvider constructs the immutable membership provider from a verified list.
-func buildProvider(rl *RevocationList) (RevocationProvider, error) {
+func buildProvider(rl *RevocationList, alg Algorithm) (RevocationProvider, error) {
 	set := make(map[string]struct{}, len(rl.RevokedIDs))
 	for _, id := range rl.RevokedIDs {
 		if id != "" {
 			set[id] = struct{}{}
 		}
 	}
-	return &signedRevocation{set: set}, nil
+	return &signedRevocation{set: set, algorithm: alg, legacyV1: rl.SchemaVersion == 1}, nil
 }
 
 // StaticRevocation is a simple in-memory RevocationProvider for tests/embedding.

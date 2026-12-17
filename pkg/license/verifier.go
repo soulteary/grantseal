@@ -7,9 +7,9 @@ import (
 )
 
 // Verifier checks a license envelope against a KeyRing. It verifies that:
-//   - the algorithm is Ed25519 (the only supported algorithm),
+//   - Verify accepts only frozen v2, VerifyDocument uses a trusted suite policy,
 //   - the key_id resolves to an enabled, non-revoked, in-window public key,
-//   - the Ed25519 signature covers the exact canonical payload bytes,
+//   - the signature covers the exact canonical payload bytes,
 //   - the payload's embedded key_id matches the envelope key_id.
 //
 // It performs no time/device/product policy checks — that is the validator's
@@ -33,7 +33,7 @@ type VerifyResult struct {
 }
 
 // Verify validates the envelope signature and returns the decoded payload on
-// success. `now` selects the key-window used for key lookup.
+// success. The signed IssuedAt selects the key window. The time argument is retained for compatibility.
 func (v *Verifier) Verify(env *Envelope, now time.Time) (*VerifyResult, error) {
 	if v == nil || v.ring == nil {
 		return nil, newError(CodeSignatureInvalid, "verifier not configured", nil)
@@ -74,13 +74,50 @@ func (v *Verifier) Verify(env *Envelope, now time.Time) (*VerifyResult, error) {
 		return nil, newError(CodeSignatureInvalid, "signature does not match", nil)
 	}
 
+	return v.verifiedPayload(canonical, env.KeyID, entry, false)
+}
+
+// VerifyDocument authenticates a license, but does not grant access. Apply
+// Manager.Validate for product, device, entitlement and freshness checks.
+func (v *Verifier) VerifyDocument(data []byte, now time.Time, policy SignaturePolicy) (*VerifyResult, error) {
+	if v == nil || v.ring == nil {
+		return nil, newError(CodeSignatureInvalid, "verifier not configured", nil)
+	}
+	// The default entry point retains the original v2 parser and cost.
+	if policy.Mode != LegacyOnly {
+		e, err := parseDocument(data, PurposeLicense)
+		if err != nil {
+			return nil, err
+		}
+		if e != nil {
+			raw, key, err := e.authenticate(v.ring, now, policy)
+			if err != nil {
+				return nil, err
+			}
+			return v.verifiedPayload(raw, e.KeyID, key, true)
+		}
+	}
+	env, err := ParseEnvelope(data)
+	if err != nil {
+		return nil, err
+	}
+	if err := policy.check(env.Algorithm, now); err != nil {
+		return nil, err
+	}
+	return v.Verify(env, now)
+}
+
+func (v *Verifier) verifiedPayload(canonical []byte, keyID string, entry KeyEntry, v3 bool) (*VerifyResult, error) {
 	payload, err := decodePayload(canonical)
 	if err != nil {
 		return nil, err
 	}
+	if v3 && payload.SchemaVersion != LicenseSchemaVersion {
+		return nil, newError(CodeUnsupportedSchema, "unsupported v3 claims schema", nil)
+	}
 	// The signed payload must reference the same key_id as the envelope,
 	// preventing key_id substitution across a valid signature.
-	if payload.KeyID != env.KeyID {
+	if payload.KeyID != keyID {
 		return nil, newError(CodeKeyIDMismatch, "payload key_id does not match envelope", nil)
 	}
 	// Now that we have the authenticated Payload.IssuedAt, enforce the key's
@@ -101,5 +138,5 @@ func (v *Verifier) Verify(env *Envelope, now time.Time) (*VerifyResult, error) {
 		return nil, newError(CodeNonCanonicalPayload, "payload bytes are not canonical", nil)
 	}
 
-	return &VerifyResult{Payload: payload, KeyID: env.KeyID, Canonical: canonical}, nil
+	return &VerifyResult{Payload: payload, KeyID: keyID, Canonical: canonical}, nil
 }

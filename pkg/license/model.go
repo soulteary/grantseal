@@ -61,7 +61,7 @@ const (
 	MaxMetadataValLen  = 1024
 )
 
-// Algorithm is the signature algorithm. Only Ed25519 is permitted.
+// Algorithm is the signature algorithm. The v2 grammar permits only Ed25519.
 type Algorithm string
 
 const AlgorithmEd25519 Algorithm = "Ed25519"
@@ -117,7 +117,7 @@ func LicenseSigningInput(canonical []byte) []byte { return licenseSigningInput(c
 // signing-domain prefix followed by the canonical payload bytes.
 func RevocationSigningInput(canonical []byte) []byte { return revocationSigningInput(canonical) }
 
-// Valid reports whether the algorithm is the single supported value.
+// Valid reports whether the algorithm is the value supported by the frozen v2 grammar.
 func (a Algorithm) Valid() bool { return a == AlgorithmEd25519 }
 
 // Edition is a product edition. Unknown values are rejected.
