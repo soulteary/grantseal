@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## Unreleased
 
 ## [1.3.0] - 2026-12-17
 
@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Replay the documented commands in both languages during `go test`.
 - Check issuer configurations before loading a private key. Reject malformed
   SemVer bounds, empty ranges, invalid product and edition settings and files
-  that would exceed the license size cap. Invalid issuer input exits 2.
+  that would exceed the license size cap. Invalid issuer configurations exit 2 after
+  a successful read. File read errors still exit 1.
   Existing signed v2 files retain their original verification rules.
 
 ### Added
@@ -37,9 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reuse one JSON encoder per canonicalization and decode each verified payload
   from the same bytes used for signature verification. Updated local measurements
   are in [the benchmark report](docs/enUS/performance.md).
-- Build with Go 1.27.4. Keep the v2 license and revocation formats unchanged.
+- Build with Go 1.27.5. Keep the v2 license and revocation formats unchanged.
 
-本次更新修复快速开始、容器及撤销示例，增加签发预检、JSON 输出、设备申请、批量签发、
+本次更新将构建工具链升级到 Go 1.27.5，修复快速开始、容器及撤销示例，增加签发预检、JSON 输出、设备申请、批量签发、
 订阅续期、授权对比和可定制的套餐功能。详见[离线交付指南](docs/zhCN/delivery.md)。
 
 ## [1.1.3] - 2026-10-22
@@ -493,8 +494,7 @@ written in Go 1.26 using **only the standard library**.
   is recorded here (see the 0.9.0 entry, which raises it to `2` and adds
   signing-domain separation).
 
-[Unreleased]: https://github.com/soulteary/grantseal/compare/v1.3.0...HEAD
-[1.3.0]: https://github.com/soulteary/grantseal/compare/v1.1.3...v1.3.0
+[1.3.0]: https://github.com/soulteary/grantseal/pull/24
 [1.1.3]: https://github.com/soulteary/grantseal/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/soulteary/grantseal/compare/v1.1.0...v1.1.2
 [1.1.0]: https://github.com/soulteary/grantseal/compare/v1.0.0...v1.1.0
