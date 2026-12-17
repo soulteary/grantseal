@@ -25,6 +25,10 @@
 
 示例假设测试签发机已备好 `old.lic`、`k1` 的可信公钥 `old-public.key`、审批文件 `ledger.json` 及 `k1` 签发的 `current.rev`。示例产品为 `app`，版本为 `1.4.0`，原设备业务标识为 `opaque:acme:device-1`。如撤销列表由独立密钥签发，两条迁移命令都应同时提供 `-revocation-key-id` 与 `-revocation-pubkey`。每轮换一次密钥只需生成一次新密钥。预检本身不需要目标私钥。
 
+本例的测试列表 `orders` 目前为序号 3，仅撤销了 `other-id`。签发机将完整撤销集合带到序号 4。
+示例为便于复现，使用同一测试密钥签发许可和列表。生产部署应为列表独立签发并指定 `-revocation-keyring`。
+最后两条命令在设备端只需要公钥、两份许可、已签名的新列表及可信策略，私钥和台账留在签发端。
+
 ```bash
 go run ./cmd/license-tool keygen -algorithm hybrid -key-id next -out-dir ./_keys
 go run ./cmd/license-tool migrate -license old.lic -source-key-id k1 -pubkey old-public.key \
@@ -34,13 +38,30 @@ go run ./cmd/license-tool migrate -license old.lic -source-key-id k1 -pubkey old
   -key ./_keys/next-private.key -out new.lic -json
 go run ./cmd/license-tool diff -policy legacy-compatible -old old.lic -new new.lic \
   -pubkey old-public.key -new-pubkey ./_keys/next-public.key -json
-go run ./cmd/license-tool verify -policy require-hybrid -license new.lic -key-id next \
-  -pubkey ./_keys/next-public.key -product app -version 1.4.0 -device opaque:acme:device-1 -json
+go run ./cmd/license-tool revoke-list -algorithm hybrid -key-id next -key ./_keys/next-private.key \
+  -list-id orders -sequence 4 -ttl 24h -ids other-id -out next.rev
+go run ./cmd/license-tool migrate-check -old old.lic -new new.lic -policy-file examples/hybrid-policy.json \
+  -pubkey k1=old-public.key -pubkey next=./_keys/next-public.key \
+  -revocation next.rev -revocation-list-id orders -min-revocation-sequence 4 \
+  -product app -version 1.4.0 -device opaque:acme:device-1 -json
+go run ./cmd/license-tool verify -license new.lic -policy-file examples/hybrid-policy.json \
+  -pubkey next=./_keys/next-public.key -revocation next.rev -revocation-list-id orders \
+  -min-revocation-sequence 4 -product app -version 1.4.0 -device opaque:acme:device-1 -json
 ```
 
 预检核对签名、产品、台账、撤销状态、时间和输出大小，不读取目标私钥，也不写入许可，因此不能确认目标密钥与输出路径是否可用。确认通过后再重签。缺少审批、摘要不匹配、已撤销、未生效、已到期（**含宽限期**）、列表无效或来源不兼容都会阻止迁移。输出路径必须尚不存在。`renew` 只办理相同算法的订阅续期。
 
-核对变更后，使用**真实**设备、产品与运行版本复验。最后一条命令仅测试新文件。投入使用前还需按目标策略发布新撤销列表，并带上 `-revocation` 和可信列表公钥验证。迁移保留原 `issued_at`，应单独核实目标公钥的签发时间窗口能否覆盖该日期。无法覆盖时交签发方复核。
+## 设备端验收
+
+`migrate-check` 要求明确绑定旧、新公钥 ID，也可用 `-keyring` 指定两把公钥的签发窗口及撤销状态。
+目标策略默认 `require-post-quantum`，也可用 `require-hybrid`。旧文件仅用于核对 v2 签名和业务条款。
+若策略设有 Ed25519 退役时间，验收必须在退役前完成。新公钥的签发窗口必须覆盖原始 `issued_at`。
+
+验收仅允许 `key_id` 改变。两份许可须通过签名校验，新文件和撤销列表须满足目标策略，
+设备、产品和版本应与实际运行环境一致。尚未生效、已过期或进入宽限期的许可均不通过。
+`status=ready` 表示此次核对成功，输出不包含私钥、完整授权内容或设备指纹。
+该报告没有签名，不能作为授权凭据。验收不会更新缓存或防回滚状态。
+正式使用时仍须调用 `Validate` 或 `verify`，持续维护[撤销列表与本地状态](offline-policy.md)。
 
 ## 长期离线设备如何更新
 
