@@ -6,7 +6,7 @@ import (
 	"encoding/base64"
 	"strings"
 
-	"github.com/soulteary/grantseal/internal/suite"
+	"github.com/soulteary/grantseal/v2/internal/suite"
 )
 
 const publicPrefix = "grantseal-public-v3:"
@@ -57,8 +57,9 @@ func (r *KeyRing) AddEncodedKey(e KeyEntry, encoded string) error {
 }
 
 // AddVerificationKey binds a raw public key to an explicit algorithm.
-// Replacement is permitted only within the same suite. Rotate to a new ID
-// when old artifacts must continue to verify.
+// Replacements must use the same suite. For a hybrid key, update the
+// lifecycle of the identical pair or replace both components together.
+// Use a distinct ID to keep the previous key available during rotation.
 func (r *KeyRing) AddVerificationKey(e KeyEntry, alg Algorithm, raw []byte) error {
 	if r == nil || len(e.PublicKey) > 0 || (e.NotBefore != nil && e.NotAfter != nil && e.NotAfter.Before(*e.NotBefore)) {
 		return newError(CodeMalformed, "invalid key metadata", nil)
@@ -93,9 +94,6 @@ func (r *KeyRing) AddVerificationKey(e KeyEntry, alg Algorithm, raw []byte) erro
 		}
 	}
 	for id, old := range r.pq {
-		if id == e.KeyID {
-			continue
-		}
 		if old.algorithm == AlgorithmHybrid && alg == AlgorithmMLDSA65 && bytes.HasPrefix(old.public.Bytes(), raw) {
 			return keyConflict()
 		}
@@ -104,6 +102,11 @@ func (r *KeyRing) AddVerificationKey(e KeyEntry, alg Algorithm, raw []byte) erro
 		}
 		if alg == AlgorithmHybrid && old.algorithm == AlgorithmHybrid {
 			other := old.public.Bytes()
+			// Changing lifecycle metadata is safe for the identical pair.
+			// Key rotation must replace both components, even for the same ID.
+			if id == e.KeyID && bytes.Equal(raw, other) {
+				continue
+			}
 			n := len(raw) - ed25519.PublicKeySize
 			if bytes.Equal(raw[:n], other[:n]) || bytes.Equal(raw[n:], other[n:]) {
 				return keyConflict()

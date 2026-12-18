@@ -4,6 +4,11 @@
 
 Related docs: [architecture](./architecture.md) · [security](../../SECURITY.md)
 
+This is the legacy Ed25519 format. Grantseal v2.0.0 defaults
+to [protocol v3](protocol-v3.md). For v2 files, issue with
+`-algorithm ed25519` and explicitly configure `-policy legacy-only` or
+`-policy legacy-compatible` on the verifier. See [compatibility](compatibility.md).
+
 This document is the **normative machine-protocol specification** for grantseal's
 v2 wire format. It records exactly what an issuer produces and a client
 verifies on the wire: byte-level canonicalization, envelope/payload grammar,
@@ -25,9 +30,11 @@ the code (and its golden tests) win.
   downgrade to a legacy shape.
 - Revocation lists carry an independent `schema_version` with current value
   `RevocationSchemaVersion = 2`. v2 adds replay-resistance metadata (`list_id`,
-  `sequence`, `expires_at`) over the legacy v1 shape. A v1 list is rejected by
-  default (`LICENSE_UNSUPPORTED_SCHEMA`) and accepted only via an explicit
-  `RevocationPolicy.AllowLegacyV1` opt-in.
+  `sequence`, `expires_at`) over the legacy v1 shape. Once the signature
+  policy admits Ed25519, a schema 1 list still requires
+  `RevocationPolicy.AllowLegacyV1`, `MinProtocolVersion == 0` and no list pin.
+  Otherwise the loader returns `LICENSE_UNSUPPORTED_SCHEMA`. A schema 1 list
+  cannot satisfy `WithRequiredRevocation`.
 - The two version numbers are separate: a license and a revocation list are
   distinct artifact classes with distinct signing domains (see §6).
 
@@ -85,12 +92,12 @@ same four fields:
 
 Rules:
 
-- The `payload` is the canonical bytes carried **verbatim** — the client decodes
-  and verifies the exact bytes the issuer signed, never re-serializing them, so
-  there is no canonicalization gap between issuer and client.
-- On-disk files are **pretty-printed** JSON: `MarshalJSONIndent` uses two-space
-  indentation, `SetEscapeHTML(false)`, and no trailing newline. The envelope
-  wrapper's own indentation is not signed; only the decoded `payload` bytes are.
+- Verify the domain prefix (§6) followed by the exact decoded `payload`
+  bytes. After verification, re-encode the claims and check for byte-for-byte
+  canonical equality (§5).
+- `MarshalJSONIndent` uses two spaces, `SetEscapeHTML(false)` and no trailing
+  newline. The CLI may append a newline. Envelope whitespace is unsigned
+  and counts toward the file size limit.
 - Parsing (`ParseEnvelope` / `ParseRevocationEnvelope`) enforces the size cap
   (§10), decodes with the strict JSON rules (§9), and requires **all four
   fields to be non-empty** (empty `algorithm`/`key_id`/`payload`/`signature` is
@@ -199,14 +206,11 @@ to the canonical bytes before signing/verification:
 - License: `grantseal/license/v2\x00`
 - Revocation: `grantseal/revocation/v2\x00`
 
-The trailing `\x00` is part of the signed bytes. Domain separation guarantees a
-signature produced for one artifact class (a license) can never be replayed as
-another (a revocation list), even if an attacker could coerce identical
-canonical bytes for both. Changing either prefix is a fresh signing domain and a
-breaking protocol change (§12). This build performs a one-time clean upgrade and
-does **not** accept unprefixed (pre-domain-separation) signatures for licenses;
-for revocation it rejects a v2-schema body that only verified against the bare
-legacy input.
+The trailing `\x00` is part of the signed bytes. The two domains distinguish
+licenses from revocation lists even for identical payload bytes. Changing
+either prefix breaks compatibility (§12). Licenses and schema 2 lists reject
+signatures over bare payload bytes. Only the explicitly enabled schema 1
+revocation path can accept a legacy signature over bare bytes.
 
 ## 7. Base64URL rules
 
@@ -216,8 +220,10 @@ use Go's `base64.URLEncoding`
 
 - **URL-safe alphabet only** (`-` and `_`). The standard alphabet (`+`, `/`) is
   rejected.
-- **Padding is required** (`=`), because `URLEncoding` (not `RawURLEncoding`)
-  emits and requires padding. Unpadded input is rejected.
+- Emit unwrapped Base64URL with `=` or `==` padding when required. A byte
+  length divisible by three needs no padding. The v2 decoder tolerates CR
+  and LF within the decoded JSON string. The [v3 envelope](protocol-v3.md)
+  requires a canonical Base64URL representation.
 - Any decode error maps to `LICENSE_MALFORMED` (e.g. `invalid base64 payload` /
   `invalid base64 signature`).
 
@@ -225,9 +231,11 @@ use Go's `base64.URLEncoding`
 
 - All timestamps are Go `time.Time` serialized in RFC 3339 form and are compared
   in **UTC** (`2024-01-02T03:04:05Z` in the golden vector).
-- Time comparisons tolerate a default **±5 minute** clock skew
-  (`DefaultClockSkew`, [`pkg/license/clock.go`](../../pkg/license/clock.go)),
-  configurable per call.
+- Ordinary license checks and unpinned list freshness checks default to
+  **five minutes** of clock skew (`DefaultClockSkew`,
+  [`pkg/license/clock.go`](../../pkg/license/clock.go)). Key validity,
+  algorithm retirement and the validity window of a pinned or required list
+  use strict boundaries. Migration checks use zero clock skew.
 - License time invariants (static, security-critical):
   - `issued_at` is required and non-zero.
   - `expires_at`, when present, must not be before `not_before` and must not be
@@ -246,9 +254,10 @@ Untrusted JSON is parsed through a single strict choke point
 ([`pkg/license/strictjson.go`](../../pkg/license/strictjson.go)) with, in order:
 
 - **Size cap** (§10) checked before parsing.
-- **Duplicate object keys rejected** anywhere in the tree (token-level scan),
-  closing a JSON-smuggling/ambiguity vector.
-- **`DisallowUnknownFields`** — any field not in the struct is rejected.
+- The token scan rejects duplicate object keys with identical decoded names.
+- `DisallowUnknownFields` rejects unknown struct fields. The v2 Go decoder
+  can match struct fields case-insensitively. Emit exactly the names defined
+  above. The v3 outer envelope requires exact spelling.
 - **Exactly one top-level value** — any trailing token, value, or non-whitespace
   byte (including a NUL) after the value is rejected.
 
@@ -339,11 +348,10 @@ Rust / Python / Java / Node (or any other) implementation can prove
 compatibility without linking Go. See that directory's `README.md` for the full
 schema and consumption guide.
 
-- Every vector is derived from a single **fixed 32-byte Ed25519 seed**
-  (`vectors.json` → `seed_hex`). Seeding a key from those exact bytes reproduces
-  the recorded public key and every signature; a verifier-only implementation
-  can ignore the seed and just check each recorded signature against the
-  recorded public key.
+- The vectors use a **fixed 32-byte Ed25519 test seed** (`vectors.json` →
+  `seed_hex`). It reproduces the public key and valid signatures. The
+  `invalid-signature` fixture deliberately changes a signature. Verifier-only
+  implementations need just the public key. Never trust this key in production.
 - Each `*.json` vector is self-contained: the full envelope, the exact canonical
   payload string, `signing_input_hex` (= `domain ‖ canonical`), the signature,
   the verifying public key, the policy inputs (`product_id` / `now` / skew /

@@ -1,13 +1,15 @@
-// Package license implements client-side offline software-license verification.
+// Package license verifies offline software licenses using trusted public keys.
 //
-// Security model (see SECURITY.md):
-//   - Frozen Ed25519 v2 or explicitly enabled post-quantum v3. PKCS#1v1.5/MD5/SHA-1/ECB/home-grown crypto are forbidden.
-//   - Signatures cover the complete canonical (deterministic sorted-key JSON) payload.
-//   - subtle.ConstantTimeCompare is used for sensitive comparisons.
-//   - This package NEVER contains private keys; it only verifies.
-//   - The verifier is fail-closed: it returns a stable error on every supported
-//     entry point instead of panicking on malformed input (a property the CI
-//     race detector and fuzz targets exercise continuously).
+// [NewManager] and [VerifyFile] default to [RequirePostQuantum]. This accepts
+// protocol v3 with ML-DSA-44, ML-DSA-65, ML-DSA-87 or the composite suite
+// requiring both ML-DSA-65 and Ed25519. To allow protocol v2 with Ed25519,
+// explicitly select [LegacyOnly] or [LegacyCompatible] with [WithSignaturePolicy]
+// or [VerifyFileWithPolicy].
+//
+// For authorization, use [Manager.Validate], [Manager.LoadAndValidate] or
+// [VerifyFile]. Check the error and [ValidationResult.Valid] before granting
+// access. Use [WithRequiredRevocation] on a manager to require a verified
+// revocation list. Parsing or inspecting a license alone grants no rights.
 package license
 
 import "errors"
@@ -65,11 +67,11 @@ const (
 	// CodeRevocationStale indicates a signed sequence below the configured
 	// minimum or the highest sequence recorded in the local state store.
 	CodeRevocationStale Code = "LICENSE_REVOCATION_STALE"
-	// CodeRevocationFromFuture is returned when a revocation list's issued_at is
-	// further in the future than the tolerated clock skew allows.
+	// CodeRevocationFromFuture indicates an issue time beyond the allowed
+	// clock skew. Pinned and required lists allow no skew.
 	CodeRevocationFromFuture Code = "LICENSE_REVOCATION_FROM_FUTURE"
-	// CodeRevocationExpired is returned when a revocation list's expires_at is
-	// in the past (beyond tolerated skew): the distribution is too old to trust.
+	// CodeRevocationExpired indicates an expired list or a MaxAge violation.
+	// When checked, pinned and required lists expire at expires_at without skew.
 	CodeRevocationExpired Code = "LICENSE_REVOCATION_EXPIRED"
 	// CodeRevocationRollback is returned when a revocation list reuses a
 	// previously seen sequence but carries a different payload digest, i.e. an

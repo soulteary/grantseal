@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/fingerprint"
+	"github.com/soulteary/grantseal/v2/pkg/fingerprint"
 )
 
 // ioSkipIfRoot skips permission-based failure tests when running as root,

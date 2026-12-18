@@ -10,9 +10,10 @@ Thanks for your interest in improving grantseal.
   `crypto/mldsa` and `crypto/ed25519` for the signature primitives and
   `crypto/sha512` for the RFC 10073 composite prehash. Preserve domain
   separation, canonical JSON, algorithm pinning and both verification checks.
-- Keep [v2](docs/enUS/protocol-v2.md) frozen. Test [v3](docs/enUS/protocol-v3.md)
-  separately. Include policy, wrong-purpose, key rotation and migration cases.
-  Replay both languages with `go test ./cmd/license-tool -run TestPostQuantumDocumentation`.
+- Preserve [v2](docs/enUS/protocol-v2.md) and [v3](docs/enUS/protocol-v3.md) signing bytes.
+  Use `github.com/soulteary/grantseal/v2` for the v2 software module.
+  Exercise default v3 acceptance, explicit v2 compatibility, wrong-purpose, rotation and migration cases.
+  Replay both languages with `go test -count=1 ./cmd/license-tool -run TestPostQuantumDocumentation`.
 - **Never commit private keys** or any secret. Tests must generate ephemeral
   keys at runtime. Store only public verification vectors and their provenance.
 - **Respect the isolation boundary.** Client-facing code lives in `pkg/`.
@@ -26,7 +27,7 @@ Thanks for your interest in improving grantseal.
 gofmt -l .                 # must print nothing
 go vet ./...
 go build ./...
-go test ./... -race
+go test -race ./...
 go test ./pkg/license -run='^$' -fuzz='^FuzzParseEnvelope$' -fuzztime=20s
 ```
 
@@ -42,28 +43,25 @@ guides cover replaying the tests, recovering a release and reviewing the Homebre
 governance expectations (a solo maintainer enforces them by convention where a
 GitHub setting is unavailable):
 
-- **Required checks.** A PR may only merge once the CI checks pass: `test`
-  (with `-race`), `vet`, `vuln` (`govulncheck`), `lint` (`golangci-lint`), and
-  the coverage gate (total ≥ 93 / per-package ≥ 88). Do not lower these gates to
-  make a PR green.
-- **No direct pushes, no force-pushes to `main`.** All changes land through a
-  PR from a feature/fix branch. History on `main` is never rewritten.
+- **Required checks.** Wait for [CI](.github/workflows/ci.yml) to pass,
+  including build and test, `go vet`, `govulncheck`, `golangci-lint`, race tests and
+  the coverage gates (93% overall, 88% per package, 90% on changed code).
+  Do not lower these gates to make a PR green.
+- **Submit focused PRs** from short-lived `feat/…` or `fix/…` branches.
+  Never push source code directly to `main` or rewrite its history.
 - **At least one review.** Every PR needs ≥ 1 approving review before merge.
   For this solo project the maintainer may self-merge in an emergency, but must
   leave an audit note on the PR explaining the bypass.
 - **Squash merge.** Merge PRs with *squash and merge* so `main` keeps one commit
   per change with a descriptive message; delete the branch after merge.
-- **Feature/fix via PR.** Use short-lived `feat/…` or `fix/…` branches; keep PRs
-  focused and small enough to review.
-- **Report write-back is out-of-tree.** Generated artifacts (coverage reports,
-  quality dashboards, badges) are published via a dedicated report branch/PR or
-  an external artifact/badge service — never committed onto `main`'s source
-  history from CI.
+- **Generated reports.** PR jobs have read-only access. The separate
+  [report workflow](.github/GO-REPORTS.md) can commit five reports and both
+  quality guides if the tested SHA still heads the default branch.
 
 ## Coding conventions
 
-- Follow the sibling projects' layout: `main.go` + `internal/` + `pkg/` +
-  `cmd/` + `docs/`.
+- Keep executables in `cmd/license-tool` and `cmd/grantseal-bench`, private
+  packages in `internal/`, public libraries in `pkg/` and guides in `docs/`.
 - Add stable error codes to `pkg/license/errors.go`; do not reuse a code with a
   different meaning.
 - Comments explain intent/trade-offs, not the obvious mechanics of the code.

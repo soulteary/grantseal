@@ -73,7 +73,7 @@ jobs:
 
       # Use the Homebrew OpenSSL binary on the macOS runner, never the
       # system LibreSSL. An unsupported implementation fails the job.
-      - name: Verify fixed vectors and live CLI signatures with OpenSSL
+      - name: Check fixed vectors and both signing directions with OpenSSL
         if: runner.os == 'macOS'
         shell: bash
         run: |
@@ -82,6 +82,19 @@ jobs:
           test -x "$prefix/bin/openssl"
           export PATH="$prefix/bin:$PATH"
           python3 pkg/license/testdata/v3/verify.py --live
+
+      - name: Check the public-fixture benchmark and client dependencies
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          go list -deps ./cmd/grantseal-bench ./examples/client > "$RUNNER_TEMP/client-deps"
+          if grep -q '/internal/issuer$' "$RUNNER_TEMP/client-deps"; then
+            echo "client imports issuer" >&2
+            exit 1
+          fi
+          go build -trimpath -buildvcs=true -o "$RUNNER_TEMP/grantseal-bench" ./cmd/grantseal-bench
+          "$RUNNER_TEMP/grantseal-bench" -device 'CI smoke only' -samples 2 > "$RUNNER_TEMP/bench.json"
 
   coverage:
     name: coverage gate
@@ -98,7 +111,7 @@ jobs:
       # GTR runs `go test` once with the race detector and derives both test
       # stats and coverage from that single run, then enforces the gates.
       # Read-only on PRs: no write-back, no secrets. The package list excludes
-      # examples/ (a tests-free demo binary). The authoritative, machine-
+      # examples/ (checked separately for changed lines). The authoritative, machine-
       # generated coverage numbers (total + per-package, with the environment of
       # record) live in .github/go-test-report.json and the rendered
       # docs/*/quality.md derived from it — do NOT hand-transcribe percentages
@@ -108,6 +121,10 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The full checkout above also contains the pinned v1.5.0 commit.
+      - name: Verify both CLI generations with disposable licenses and lists
+        run: python3 -B scripts/check_v1_interop.py
+
       - name: Branch tests and coverage gate
         run: |-
           go test -race -count=1 -covermode=atomic -coverprofile=coverage.out ./cmd/... ./internal/... ./pkg/...
@@ -196,6 +213,10 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |-
+          # Keep the release report scoped to product packages and include
+          # the runnable verifier example in the changed-line check.
+          go test -race -count=1 -covermode=atomic -coverprofile=client.out ./examples/client
+          tail -n +2 client.out >> coverage.out
           ci-recipes grantseal check-patch-coverage coverage.out "$BASE_SHA" 90
 
       - name: upload raw test results
@@ -307,7 +328,7 @@ jobs:
             exit 1
           fi
 
-      - name: Test publication and tap decisions offline
+      - name: Test documentation, publication and tap decisions offline
         run: python3 -B -m unittest discover -s scripts -p 'test_*.py'
 
       - name: markdown link check

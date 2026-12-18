@@ -4,10 +4,9 @@
 # CI `docker build` usage. goreleaser uses docker/Dockerfile.goreleaser
 # instead, which copies a pre-built binary.
 #
-# SECURITY: this image never contains private keys. Private keys stay on the
-# host and are mounted at runtime (e.g. `-v $PWD/keys:/keys:ro`). See
-# .dockerignore for the build-context exclusions that keep keys/*.key out of
-# the image.
+# Keep private keys outside the build context. The builder copies the context,
+# so review .dockerignore and build from a clean checkout. For signing, mount
+# only the required key read-only at runtime. Verification uses public keys.
 
 # ---- builder ----
 # Pinned by digest for reproducible, tamper-evident builds. Tag: golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb

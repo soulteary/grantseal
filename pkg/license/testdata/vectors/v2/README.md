@@ -70,7 +70,10 @@ There are two conformance roles; do whichever your implementation supports.
 
 ### 1. Verifier / validator (minimum bar)
 
-For each `*.json` vector:
+These are protocol v2 vectors. In Grantseal software v2, configure
+`license.WithSignaturePolicy(license.SignaturePolicy{Mode: license.LegacyOnly})`
+on the test manager. Its default policy rejects Ed25519.
+Run the following steps on each individual vector or each entry in the `vectors.json` manifest.
 
 1. Register `public_key` under each id in `trusted_key_ids` in your key ring.
 2. Parse `envelope` with your strict JSON parser (reject duplicate keys and

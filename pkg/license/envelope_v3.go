@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/soulteary/grantseal/internal/suite"
+	"github.com/soulteary/grantseal/v2/internal/suite"
 )
 
 const (
@@ -101,8 +101,9 @@ func (e *EnvelopeV3) signature() ([]byte, error) {
 	return sig, nil
 }
 
-// SigningInput authenticates purpose, protocol, exact suite and key ID
-// in an unambiguous NUL-delimited prefix followed by the canonical payload.
+// SigningInput constructs the bytes to sign from the purpose, protocol,
+// exact suite, key ID and decoded payload. It does not verify a signature
+// or check that the supplied payload is canonical.
 func (e *EnvelopeV3) SigningInput() ([]byte, error) {
 	if e == nil {
 		return nil, newError(CodeMalformed, "nil v3 document", nil)

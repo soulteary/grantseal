@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/internal/issuer"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // TestRevocationRequireFreshDefaultsTrue asserts that the zero-value policy and
@@ -30,7 +30,7 @@ func TestRevocationRequireFreshDefaultsTrue(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := license.LoadRevocationListWithPolicy(ring, expired, now, tc.pol); license.CodeOf(err) != license.CodeRevocationExpired {
+			if _, err := loadLegacyListWithPolicy(ring, expired, now, tc.pol); license.CodeOf(err) != license.CodeRevocationExpired {
 				t.Fatalf("expected CodeRevocationExpired, got %s", license.CodeOf(err))
 			}
 		})
@@ -50,7 +50,7 @@ func TestRevocationWithoutFreshnessRelaxesWindow(t *testing.T) {
 	if pol.RequireFresh {
 		t.Fatalf("WithoutFreshness must clear RequireFresh")
 	}
-	rp, err := license.LoadRevocationListWithPolicy(ring, expired, now, pol)
+	rp, err := loadLegacyListWithPolicy(ring, expired, now, pol)
 	if err != nil {
 		t.Fatalf("WithoutFreshness should accept expired-but-authentic list: %v", err)
 	}
@@ -61,10 +61,10 @@ func TestRevocationWithoutFreshnessRelaxesWindow(t *testing.T) {
 	// Anti-replay still applies under relaxed freshness.
 	store := license.NewMemRevocationStateStore()
 	replayPol := license.RevocationPolicy{StateStore: store}.WithoutFreshness()
-	if _, err := license.LoadRevocationListWithPolicy(ring, revV2(t, s, 5, now, now.Add(24*time.Hour), "lic_a"), now, replayPol); err != nil {
+	if _, err := loadLegacyListWithPolicy(ring, revV2(t, s, 5, now, now.Add(24*time.Hour), "lic_a"), now, replayPol); err != nil {
 		t.Fatalf("accept seq=5 under relaxed freshness: %v", err)
 	}
-	if _, err := license.LoadRevocationListWithPolicy(ring, revV2(t, s, 4, now, now.Add(24*time.Hour), "lic_a"), now, replayPol); license.CodeOf(err) != license.CodeRevocationStale {
+	if _, err := loadLegacyListWithPolicy(ring, revV2(t, s, 4, now, now.Add(24*time.Hour), "lic_a"), now, replayPol); license.CodeOf(err) != license.CodeRevocationStale {
 		t.Fatalf("older sequence must still be stale under relaxed freshness, got %s", license.CodeOf(err))
 	}
 }
@@ -91,7 +91,7 @@ func TestAllowLegacyV1RevocationHelper(t *testing.T) {
 	if !pol.AllowLegacyV1 {
 		t.Fatalf("AllowLegacyV1Revocation must set AllowLegacyV1")
 	}
-	rp, aerr := license.LoadRevocationListWithPolicy(ring, data, now, pol)
+	rp, aerr := loadLegacyListWithPolicy(ring, data, now, pol)
 	if aerr != nil {
 		t.Fatalf("v1 with helper opt-in should load: %v", aerr)
 	}
@@ -100,7 +100,7 @@ func TestAllowLegacyV1RevocationHelper(t *testing.T) {
 	}
 
 	// Without the helper: rejected.
-	if _, derr := license.LoadRevocationListWithPolicy(ring, data, now, license.RevocationPolicy{}); license.CodeOf(derr) != license.CodeUnsupportedSchema {
+	if _, derr := loadLegacyListWithPolicy(ring, data, now, license.RevocationPolicy{}); license.CodeOf(derr) != license.CodeUnsupportedSchema {
 		t.Fatalf("v1 must be rejected without opt-in, got %s", license.CodeOf(derr))
 	}
 }

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/internal/issuer"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // BenchmarkOffline uses the historical v2 claims and a fixed verification
@@ -28,7 +28,7 @@ func BenchmarkOffline(b *testing.B) {
 			}
 			policy := license.SignaturePolicy{Mode: license.LegacyOnly}
 			doc := old.License.Envelope
-			plain := license.NewManager(ring, clock)
+			plain := license.NewManager(ring, clock, license.WithSignaturePolicy(policy))
 			if suite.Algorithm != license.AlgorithmEd25519 {
 				p, err := plain.Inspect(doc)
 				if err != nil {

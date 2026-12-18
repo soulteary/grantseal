@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/internal/issuer"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // Key generation produces distinct random license IDs / serials.
@@ -124,7 +124,7 @@ func TestIssueRoundTrip(t *testing.T) {
 	if err := ring.AddPublicKeyBase64("k1", string(pubB64)); err != nil {
 		t.Fatal(err)
 	}
-	mgr := license.NewManager(ring)
+	mgr := license.NewManager(ring, license.WithSignaturePolicy(license.SignaturePolicy{Mode: license.LegacyOnly}))
 	res, err := mgr.Validate(data, license.ValidationContext{ProductID: "p"})
 	if err != nil || !res.Valid() {
 		t.Fatalf("round-trip validation failed: %v", err)
@@ -239,7 +239,7 @@ func TestBuildRevocationListV2(t *testing.T) {
 	if err := ring.AddPublicKeyBase64("k1", pubB64); err != nil {
 		t.Fatal(err)
 	}
-	rl, err := license.LoadRevocationList(ring, data, issued.Add(time.Hour))
+	rl, err := license.LoadRevocationListWithSignaturePolicy(ring, data, issued.Add(time.Hour), license.RevocationPolicy{}, license.SignaturePolicy{Mode: license.LegacyOnly})
 	if err != nil {
 		t.Fatalf("client rejected issuer v2 list: %v", err)
 	}
@@ -251,12 +251,12 @@ func TestBuildRevocationListV2(t *testing.T) {
 	}
 }
 
-// TestBuildRevocationListV2ContractLoadableByDefaultClient is the issuer/client
+// TestBuildRevocationListV2ContractLoadableByLegacyClient is the issuer/client
 // contract: every v2 list the issuer successfully signs MUST be accepted by the
-// default client policy (LoadRevocationList). This guards against the class of
+// explicit legacy signature policy. This guards against the class of
 // bug where the issuer accepts options the client's static validator rejects as
 // LICENSE_MALFORMED (e.g. an omitted list_id).
-func TestBuildRevocationListV2ContractLoadableByDefaultClient(t *testing.T) {
+func TestBuildRevocationListV2ContractLoadableByLegacyClient(t *testing.T) {
 	kp, _ := issuer.GenerateKeyPair("k1")
 	s, err := issuer.NewSigner(kp.KeyID, kp.PrivateKey)
 	if err != nil {
@@ -270,7 +270,7 @@ func TestBuildRevocationListV2ContractLoadableByDefaultClient(t *testing.T) {
 	issued := time.Unix(1_700_000_000, 0).UTC()
 	// A representative matrix of option shapes the issuer must either reject or
 	// produce a default-client-loadable list for. There is no accepted shape
-	// that the default client rejects.
+	// that the legacy client rejects.
 	cases := []issuer.RevocationListOptions{
 		{ListID: "default", Sequence: 1, IssuedAt: issued, ExpiresAt: issued.Add(24 * time.Hour)},
 		{ListID: "l", Sequence: 1<<63 + 1, IssuedAt: issued, ExpiresAt: issued.Add(time.Minute), RevokedIDs: []string{"a"}},
@@ -293,8 +293,8 @@ func TestBuildRevocationListV2ContractLoadableByDefaultClient(t *testing.T) {
 			t.Fatalf("case[%d]: marshal: %v", i, mErr)
 		}
 		// Verify with the DEFAULT client policy at a time inside the window.
-		if _, lErr := license.LoadRevocationList(ring, data, opts.IssuedAt.Add(time.Second)); lErr != nil {
-			t.Fatalf("case[%d]: issuer signed a list the default client rejected: %v", i, lErr)
+		if _, lErr := license.LoadRevocationListWithSignaturePolicy(ring, data, opts.IssuedAt.Add(time.Second), license.RevocationPolicy{}, license.SignaturePolicy{Mode: license.LegacyOnly}); lErr != nil {
+			t.Fatalf("case[%d]: issuer signed a list the legacy client rejected: %v", i, lErr)
 		}
 	}
 }

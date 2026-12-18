@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/soulteary/grantseal/internal/suite"
+	"github.com/soulteary/grantseal/v2/internal/suite"
 )
 
 // Algorithm.Valid is intentionally scoped to the frozen v2 envelope. Use
@@ -66,7 +66,10 @@ func (a Algorithm) isV3() bool {
 	return false
 }
 
-// PolicyMode is a client choice. A document cannot enable compatibility.
+// PolicyMode specifies which signatures the client accepts. [LegacyOnly]
+// permits Ed25519 protocol v2, [LegacyCompatible] permits both protocols,
+// [RequirePostQuantum] permits all v3 suites, and [RequireHybrid] permits
+// only the composite suite. A signed document cannot change the mode.
 type PolicyMode string
 
 const (
@@ -76,9 +79,19 @@ const (
 	RequireHybrid      PolicyMode = "require-hybrid"
 )
 
-// SignaturePolicy is an intersection of restrictions. Omitted allowlist means
-// all suites in Mode, but an explicit empty list permits none. RetireAt is an
-// exclusive cutoff on trusted verification time, not on a document's timestamp.
+// The v2 module defaults to ML-DSA-65 for issuance and requires a v3
+// post-quantum suite for verification. An unavailable algorithm is an error.
+// These defaults do not give an empty SignaturePolicy any meaning.
+const (
+	DefaultAlgorithm  Algorithm  = AlgorithmMLDSA65
+	DefaultPolicyMode PolicyMode = RequirePostQuantum
+)
+
+// SignaturePolicy combines trusted client restrictions. A zero policy rejects
+// all signatures. A nil AllowedAlgorithms permits every suite allowed by Mode,
+// while an empty non-nil slice permits none. RetireAt excludes a suite at and
+// after its cutoff in trusted verification time. Retire the hybrid suite
+// separately from its standalone components.
 type SignaturePolicy struct {
 	Mode               PolicyMode
 	MinProtocolVersion int

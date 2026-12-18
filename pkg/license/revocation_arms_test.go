@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/internal/issuer"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // errStateStore returns a *license.Error from its atomic transaction so
@@ -47,7 +47,7 @@ func TestLoadRevocationUnsupportedAlgorithm(t *testing.T) {
 	}
 	env.Algorithm = "RSA"
 	bad, _ := json.Marshal(env)
-	if _, err := license.LoadRevocationListWithPolicy(ring, bad, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeUnsupportedAlgorithm {
+	if _, err := loadLegacyListWithPolicy(ring, bad, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeUnsupportedAlgorithm {
 		t.Fatalf("want CodeUnsupportedAlgorithm, got %s", license.CodeOf(err))
 	}
 }
@@ -68,14 +68,14 @@ func TestLoadRevocationBadBase64(t *testing.T) {
 	badPayload := env
 	badPayload.Payload = "!!!not-base64!!!"
 	bp, _ := json.Marshal(badPayload)
-	if _, err := license.LoadRevocationListWithPolicy(ring, bp, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeMalformed {
+	if _, err := loadLegacyListWithPolicy(ring, bp, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeMalformed {
 		t.Fatalf("bad payload base64: want CodeMalformed, got %s", license.CodeOf(err))
 	}
 
 	badSig := env
 	badSig.Signature = "!!!not-base64!!!"
 	bs, _ := json.Marshal(badSig)
-	if _, err := license.LoadRevocationListWithPolicy(ring, bs, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeMalformed {
+	if _, err := loadLegacyListWithPolicy(ring, bs, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeMalformed {
 		t.Fatalf("bad sig base64: want CodeMalformed, got %s", license.CodeOf(err))
 	}
 }
@@ -93,7 +93,7 @@ func TestLoadRevocationBadSigLength(t *testing.T) {
 	}
 	env.Signature = base64.URLEncoding.EncodeToString([]byte("short"))
 	bad, _ := json.Marshal(env)
-	if _, err := license.LoadRevocationListWithPolicy(ring, bad, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeSignatureInvalid {
+	if _, err := loadLegacyListWithPolicy(ring, bad, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeSignatureInvalid {
 		t.Fatalf("want CodeSignatureInvalid, got %s", license.CodeOf(err))
 	}
 }
@@ -106,7 +106,7 @@ func TestLoadRevocationSignatureMismatch(t *testing.T) {
 	ring := ringWith(t, "k1", otherPub) // ring holds a DIFFERENT public key
 	now := time.Now().UTC()
 	data := revV2(t, s, 1, now, now.Add(24*time.Hour), "lic_x")
-	if _, err := license.LoadRevocationListWithPolicy(ring, data, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeSignatureInvalid {
+	if _, err := loadLegacyListWithPolicy(ring, data, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeSignatureInvalid {
 		t.Fatalf("want CodeSignatureInvalid, got %s", license.CodeOf(err))
 	}
 }
@@ -139,7 +139,7 @@ func TestLoadRevocationV2LegacySignedRejected(t *testing.T) {
 		Signature: base64.URLEncoding.EncodeToString(sig),
 	}
 	data, _ := json.Marshal(env)
-	if _, err := license.LoadRevocationListWithPolicy(ring, data, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeSignatureInvalid {
+	if _, err := loadLegacyListWithPolicy(ring, data, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeSignatureInvalid {
 		t.Fatalf("v2 signed with legacy domain: want CodeSignatureInvalid, got %s", license.CodeOf(err))
 	}
 }
@@ -175,7 +175,7 @@ func TestLoadRevocationKeyIDMismatch(t *testing.T) {
 		Signature: base64.URLEncoding.EncodeToString(sig),
 	}
 	data, _ := json.Marshal(env)
-	if _, err := license.LoadRevocationListWithPolicy(ring, data, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeKeyIDMismatch {
+	if _, err := loadLegacyListWithPolicy(ring, data, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeKeyIDMismatch {
 		t.Fatalf("want CodeKeyIDMismatch, got %s", license.CodeOf(err))
 	}
 }
@@ -188,14 +188,14 @@ func TestLoadRevocationFreshnessArms(t *testing.T) {
 
 	// Issued far in the future -> CodeRevocationFromFuture.
 	future := revV2(t, s, 1, now.Add(72*time.Hour), now.Add(96*time.Hour), "lic_x")
-	if _, err := license.LoadRevocationListWithPolicy(ring, future, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeRevocationFromFuture {
+	if _, err := loadLegacyListWithPolicy(ring, future, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeRevocationFromFuture {
 		t.Fatalf("from future: want CodeRevocationFromFuture, got %s", license.CodeOf(err))
 	}
 
 	// Older than MaxAge -> CodeRevocationExpired (via the MaxAge arm).
 	old := revV2(t, s, 1, now.Add(-48*time.Hour), now.Add(24*time.Hour), "lic_x")
 	pol := license.RevocationPolicy{MaxAge: time.Hour}
-	if _, err := license.LoadRevocationListWithPolicy(ring, old, now, pol); license.CodeOf(err) != license.CodeRevocationExpired {
+	if _, err := loadLegacyListWithPolicy(ring, old, now, pol); license.CodeOf(err) != license.CodeRevocationExpired {
 		t.Fatalf("older than MaxAge: want CodeRevocationExpired, got %s", license.CodeOf(err))
 	}
 }
@@ -208,7 +208,7 @@ func TestLoadRevocationReplayStoreError(t *testing.T) {
 	now := time.Now().UTC()
 	data := revV2(t, s, 1, now, now.Add(24*time.Hour), "lic_x")
 	pol := license.RevocationPolicy{StateStore: errStateStore{}}
-	if _, err := license.LoadRevocationListWithPolicy(ring, data, now, pol); license.CodeOf(err) != license.CodeRevocationStateIntegrityFailure {
+	if _, err := loadLegacyListWithPolicy(ring, data, now, pol); license.CodeOf(err) != license.CodeRevocationStateIntegrityFailure {
 		t.Fatalf("store load error: want CodeRevocationStateIntegrityFailure, got %s", license.CodeOf(err))
 	}
 }
@@ -223,11 +223,11 @@ func TestLoadRevocationRollbackDigestMismatch(t *testing.T) {
 	pol := license.RevocationPolicy{StateStore: store}
 
 	// Accept sequence 3 with content {lic_a}.
-	if _, err := license.LoadRevocationListWithPolicy(ring, revV2(t, s, 3, now, now.Add(24*time.Hour), "lic_a"), now, pol); err != nil {
+	if _, err := loadLegacyListWithPolicy(ring, revV2(t, s, 3, now, now.Add(24*time.Hour), "lic_a"), now, pol); err != nil {
 		t.Fatalf("accept seq=3: %v", err)
 	}
 	// Reuse sequence 3 with DIFFERENT content {lic_b} -> rollback.
-	if _, err := license.LoadRevocationListWithPolicy(ring, revV2(t, s, 3, now, now.Add(24*time.Hour), "lic_b"), now, pol); license.CodeOf(err) != license.CodeRevocationRollback {
+	if _, err := loadLegacyListWithPolicy(ring, revV2(t, s, 3, now, now.Add(24*time.Hour), "lic_b"), now, pol); license.CodeOf(err) != license.CodeRevocationRollback {
 		t.Fatalf("reused seq different content: want CodeRevocationRollback, got %s", license.CodeOf(err))
 	}
 }
@@ -256,7 +256,7 @@ func TestLoadRevocationUnknownField(t *testing.T) {
 		Signature: base64.URLEncoding.EncodeToString(sig),
 	}
 	data, _ := json.Marshal(env)
-	if _, err := license.LoadRevocationListWithPolicy(ring, data, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeMalformed {
+	if _, err := loadLegacyListWithPolicy(ring, data, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeMalformed {
 		t.Fatalf("unknown field: want CodeMalformed, got %s", license.CodeOf(err))
 	}
 }
@@ -282,7 +282,7 @@ func TestLoadRevocationNonCanonicalBytes(t *testing.T) {
 		Signature: base64.URLEncoding.EncodeToString(sig),
 	}
 	data, _ := json.Marshal(env)
-	if _, err := license.LoadRevocationListWithPolicy(ring, data, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeNonCanonicalPayload {
+	if _, err := loadLegacyListWithPolicy(ring, data, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeNonCanonicalPayload {
 		t.Fatalf("non-canonical bytes: want CodeNonCanonicalPayload, got %s", license.CodeOf(err))
 	}
 }
@@ -317,7 +317,7 @@ func TestLoadRevocationUnsupportedSchema(t *testing.T) {
 		Signature: base64.URLEncoding.EncodeToString(sig),
 	}
 	data, _ := json.Marshal(env)
-	if _, err := license.LoadRevocationListWithPolicy(ring, data, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeUnsupportedSchema {
+	if _, err := loadLegacyListWithPolicy(ring, data, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeUnsupportedSchema {
 		t.Fatalf("schema=3: want CodeUnsupportedSchema, got %s", license.CodeOf(err))
 	}
 }
@@ -347,7 +347,7 @@ func TestVerifyKeyIDMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mgr := license.NewManager(ring, license.WithUnscopedProductValidation())
+	mgr := legacyManager(ring, license.WithUnscopedProductValidation())
 	if _, err := mgr.Inspect(data); license.CodeOf(err) != license.CodeKeyIDMismatch {
 		t.Fatalf("want CodeKeyIDMismatch, got %s", license.CodeOf(err))
 	}

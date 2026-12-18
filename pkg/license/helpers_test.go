@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/internal/issuer"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // testKeyPair generates an ephemeral Ed25519 key pair for tests. Private keys
@@ -42,7 +42,7 @@ func ringWith(t *testing.T, keyID string, pub ed25519.PublicKey) *license.KeyRin
 // license.NewManager directly. Extra options are appended after the opt-out.
 func newTestManager(ring *license.KeyRing, opts ...license.Option) *license.Manager {
 	all := append([]license.Option{license.WithUnscopedProductValidation()}, opts...)
-	return license.NewManager(ring, all...)
+	return legacyManager(ring, all...)
 }
 
 // ptr returns a pointer to t.
@@ -151,4 +151,19 @@ func issueBytesF(f *testing.F, s *issuer.Signer) []byte {
 		f.Fatalf("marshal: %v", err)
 	}
 	return data
+}
+
+// The historical tests issue Ed25519 fixtures. Keep the compatibility choice
+// explicit and local to those tests. Per-test options still take precedence.
+func legacyManager(ring *license.KeyRing, opts ...license.Option) *license.Manager {
+	opt := license.WithSignaturePolicy(license.SignaturePolicy{Mode: license.LegacyOnly})
+	return license.NewManager(ring, append([]license.Option{opt}, opts...)...)
+}
+
+func loadLegacyList(ring *license.KeyRing, data []byte, now time.Time) (license.RevocationProvider, error) {
+	return loadLegacyListWithPolicy(ring, data, now, license.RevocationPolicy{})
+}
+
+func loadLegacyListWithPolicy(ring *license.KeyRing, data []byte, now time.Time, p license.RevocationPolicy) (license.RevocationProvider, error) {
+	return license.LoadRevocationListWithSignaturePolicy(ring, data, now, p, license.SignaturePolicy{Mode: license.LegacyOnly})
 }

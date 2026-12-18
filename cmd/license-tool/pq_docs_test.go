@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // Replay the first fenced example as arguments only. No markdown is executed

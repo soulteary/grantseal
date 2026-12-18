@@ -6,15 +6,15 @@ Key rules: Go 1.27.5 standard library only; never commit private keys; keep sign
 logic in `internal/issuer` and `internal/suite`; keep the verifier fail-closed and panic-free; run
 `gofmt`, `go vet`, `go build`, `go test -race`, and the fuzz target before a PR.
 
-Branch protection / PR flow: `main` is protected — land changes via a
-feature/fix PR (no direct or force pushes), get ≥ 1 review (solo-maintainer
-emergency self-merge allowed with an audit note), require the CI checks
-(`test`/`vet`/`vuln`/`lint` + coverage gate) to pass, squash-merge, and publish
-generated reports out-of-tree rather than committing them to `main`. See the
-root guide for details.
+Submit source changes through feature or fix PRs. Do not push code directly
+to `main` or rewrite its history. Squash-merge after CI passes and at least one
+review. A solo maintainer must document any emergency self-merge on the PR.
+PRs do not write reports back. The [report workflow](../../.github/GO-REPORTS.md)
+can commit five reports and both quality guides if the tested SHA still heads
+the default branch.
 
-Keep [v2](protocol-v2.md) frozen. Test [v3](protocol-v3.md) policy, purpose,
-rotation and migration. Run `go test ./cmd/license-tool -run TestPostQuantumDocumentation`
+Preserve [v2](protocol-v2.md) and [v3](protocol-v3.md) signing inputs.
+Test default v3 acceptance, explicit v2 compatibility, purpose, rotation and migration. Run `go test -count=1 ./cmd/license-tool -run '^Test(PostQuantumDocumentation|OfflineMigrationDrill)$'`
 to replay both languages. Generate test keys only at runtime.
 
 ## Reproduce the v3 and delivery checks
@@ -28,9 +28,17 @@ python3 pkg/license/testdata/v3/verify.py --live
 python3 -B -m unittest discover -s scripts -p 'test_*.py'
 ```
 
-The Go command replays the v3 seeds. The cross-check covers ten public fixtures and
-eight fresh CLI documents. The last command tests the release and tap helpers offline.
+The Go command replays the v3 seeds. The cross-check verifies public fixtures,
+then tests both Go → OpenSSL and OpenSSL → Go for v3 licenses and lists.
+Python builds the composite framing for the OpenSSL components. Record the
+OpenSSL version and any unsupported operations. See the [verification guide](v2-readiness.md).
+The last command tests the release and tap helpers offline.
 The Python and OpenSSL checks add no Go runtime dependencies.
+
+Run `go test -count=1 ./pkg/license -run '^TestLongTermOfflineDrill$'` for the
+long-term offline drill. With Git, tar and v1.5.0 commit `aa6027a` in local
+history, run `python3 -B scripts/check_v1_interop.py` to check all five suites
+in both directions between the old and current CLIs.
 
 ## Check a target device
 

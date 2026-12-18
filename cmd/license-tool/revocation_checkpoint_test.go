@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 func supportsCheckpoints() bool {
@@ -129,12 +129,12 @@ func TestCLIRevocationCheckpointTrust(t *testing.T) {
 	next := filepath.Join(m.dir, "current-4.rev")
 	publish := func(id, path string) {
 		t.Helper()
-		runJSON(t, exitOK, "revoke-list", "-json", "-key-id", "k1", "-key", m.key,
+		runJSON(t, exitOK, "revoke-list", "-json", "-algorithm", "ed25519", "-key-id", "k1", "-key", m.key,
 			"-sequence", "4", "-list-id", id, "-ttl", "24h", "-ids", "other", "-out", path)
 	}
 	publish("orders", next)
 	base := []string{
-		"verify", "-json", "-license", m.source, "-pubkey", m.pub, "-product", m.order.ProductID,
+		"verify", "-json", "-policy", "legacy-only", "-license", m.source, "-pubkey", m.pub, "-product", m.order.ProductID,
 		"-version", "1.4.0", "-device", m.order.DeviceBinding.DeviceIDs[0],
 	}
 	flags := []string{"-revocation", next, "-revocation-list-id", "orders", "-min-revocation-sequence", "3"}
@@ -185,7 +185,7 @@ func TestCLIRevocationCheckpointTrust(t *testing.T) {
 	reject()
 	wrong := filepath.Join(m.dir, "wrong.rev")
 	publish("another", wrong)
-	_, other, _ := newTestKeyPair(t, "other")
+	_, other, _ := legacyTestKeyPair(t, "other")
 	m.publish(t, other, "other", license.AlgorithmEd25519, timeNow(), "other")
 	for _, data := range [][]byte{[]byte("{"), checkpointBytes(t, wrong), checkpointBytes(t, m.list)} {
 		if err := os.WriteFile(state, data, 0o600); err != nil {

@@ -1,4 +1,4 @@
-"""Run offline signature checks on a trusted v1.5 CLI and public test vectors.
+"""Run offline signature checks on a trusted Grantseal CLI (v1.5+) and public test vectors.
 
 Run on the target with Python 3.8+ and an explicit path to the local binary.
 Only inspect is invoked. This tests neither entitlement validity nor performance.

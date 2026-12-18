@@ -5,15 +5,14 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
-// BuildRevocationList signs a LEGACY v1 revocation list containing the given
-// license IDs. v1 lists carry no sequence/expires_at and are rejected by
-// clients unless RevocationPolicy.AllowLegacyV1 is set. New issuers should use
-// BuildRevocationListV2.
+// BuildRevocationList signs a legacy schema 1 list with Ed25519. It carries
+// no sequence or expiry. SDK callers must allow Ed25519 and opt in through
+// RevocationPolicy.AllowLegacyV1. CLI verify rejects these lists.
 //
-// Deprecated: use BuildRevocationListV2 for replay-resistant lists.
+// Deprecated: Use DocumentSigner.SignRevocations for schema 2 lists.
 func BuildRevocationList(s *Signer, revokedIDs []string) (*license.RevocationEnvelope, error) {
 	if s == nil {
 		return nil, fmt.Errorf("issuer: nil signer")
@@ -38,11 +37,9 @@ func BuildRevocationList(s *Signer, revokedIDs []string) (*license.RevocationEnv
 	}, nil
 }
 
-// RevocationListOptions configures a v2 revocation list. ListID is required (a
-// logical list identifier that lets independent lists keep separate client
-// high-water marks); Sequence must be set (a monotonically increasing
-// publication counter); IssuedAt/ExpiresAt define the freshness window
-// (ExpiresAt must be after IssuedAt).
+// RevocationListOptions defines a schema 2 list in a v2 or v3 envelope.
+// Keep ListID stable and increase the positive Sequence on every publication,
+// including across key rotations. ExpiresAt must be later than IssuedAt.
 type RevocationListOptions struct {
 	ListID     string
 	Sequence   uint64
@@ -51,13 +48,9 @@ type RevocationListOptions struct {
 	RevokedIDs []string
 }
 
-// BuildRevocationListV2 signs a replay-resistant v2 revocation list. The list is
-// canonicalized and signed with the revocation signing domain so clients verify
-// it against the same public KeyRing and enforce sequence/freshness.
-//
-// It validates that ListID is non-empty, Sequence > 0, IssuedAt is set, and
-// ExpiresAt is after IssuedAt, mirroring the client's acceptance rules so an
-// issuer cannot mint a list the client would reject as malformed.
+// BuildRevocationListV2 signs a schema 2 list in a v2 Ed25519 envelope.
+// To reject replay across restarts, clients must preserve the highest
+// accepted sequence for the pinned list in trusted persistent storage.
 func BuildRevocationListV2(s *Signer, opts RevocationListOptions) (*license.RevocationEnvelope, error) {
 	if s == nil {
 		return nil, fmt.Errorf("issuer: nil signer")

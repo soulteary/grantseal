@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/soulteary/grantseal/internal/issuer"
-	"github.com/soulteary/grantseal/pkg/fingerprint"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
+	"github.com/soulteary/grantseal/v2/pkg/fingerprint"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 func writeBatchFixture(t *testing.T, dir, name string, v any) string {
@@ -159,11 +159,11 @@ func TestBatchStagingFailure(t *testing.T) {
 		{Config: "issue-config.json", Out: "one.lic"},
 		{Config: "issue-config.json", Out: "two.lic"},
 	}})
-	id, jobs, err := prepareBatch(path, license.AlgorithmEd25519)
+	id, jobs, err := prepareBatch(path, license.DefaultAlgorithm)
 	if err != nil {
 		t.Fatal(err)
 	}
-	signer, err := issuer.LoadDocumentSigner(license.AlgorithmEd25519, id, key)
+	signer, err := issuer.LoadDocumentSigner(license.DefaultAlgorithm, id, key)
 	if err != nil {
 		t.Fatal(err)
 	}

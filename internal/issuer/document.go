@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 
-	"github.com/soulteary/grantseal/internal/suite"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/suite"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // CheckLicenseSize performs issuance preflight without using a private key.
@@ -64,8 +64,8 @@ func (s *DocumentSigner) SignLicense(p *license.Payload) ([]byte, error) {
 	return s.signV3(license.PurposeLicense, body, license.MaxLicenseFileSize)
 }
 
-// SignRevocations signs a replay-resistant list. This entry point never
-// emits a legacy v1 list, even if old keys are used for a migration.
+// SignRevocations signs a schema 2 list under the selected suite.
+// Verifiers need persistent sequence state to detect replay across restarts.
 func (s *DocumentSigner) SignRevocations(opts RevocationListOptions) ([]byte, error) {
 	if s == nil || (s.legacy == nil && s.pq == nil) {
 		return nil, license.ErrMalformed

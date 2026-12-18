@@ -7,21 +7,21 @@ import (
 	"strings"
 	"time"
 
-	"github.com/soulteary/grantseal/internal/issuer"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 func cmdRenew(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("renew", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	algorithm := algorithmFlag(fs)
-	mode := policyFlag(fs, license.LegacyCompatible)
+	mode := policyFlag(fs)
 	asJSON := fs.Bool("json", false, "print a renewal summary as JSON")
 	source := fs.String("license", "", "original subscription license (required)")
 	pub := fs.String("pubkey", "", "original public key file (required)")
 	key := fs.String("key", "", "renewal signing key file (required)")
 	keyID := fs.String("key-id", "", "renewal signing key ID (required)")
-	expires := fs.String("expires-at", "", "later expiry in RFC3339 (required)")
+	expires := fs.String("expires-at", "", "RFC3339 expiry later than both now and the original expiry (required)")
 	out := fs.String("out", "", "renewed license file (required)")
 	force := fs.Bool("force", false, "overwrite an existing output file")
 	if err := parseFlags(fs, args); err != nil {

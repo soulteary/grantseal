@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/internal/issuer"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // FuzzCanonicalBytes ensures CanonicalBytes never panics on any payload
@@ -81,7 +81,7 @@ func FuzzLoadRevocationList(f *testing.F) {
 	now := time.Now().UTC()
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		rp, err := license.LoadRevocationList(ring, data, now)
+		rp, err := loadLegacyList(ring, data, now)
 		if err == nil {
 			if rp == nil {
 				t.Fatal("nil provider with nil error")

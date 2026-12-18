@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.0.0] - 2026-12-18
+
+### Post-quantum signatures by default
+
+- **Breaking change.** Update the Go module and imports to `github.com/soulteary/grantseal/v2`.
+  New licenses and revocation lists use ML-DSA-65 and protocol v3 by default.
+  The default `require-post-quantum` policy accepts ML-DSA-44, ML-DSA-65,
+  ML-DSA-87 and the complete hybrid suite. Ed25519 v2 requires an explicit legacy policy.
+- Preserve existing v2 and v3 signing inputs and schema 2 claims. Require both
+  hybrid components to rotate together, including replacements under the same ID.
+- Add bidirectional OpenSSL checks, v1.5.0 interoperability tests, local ARM64
+  benchmarks and a simulated ten-year offline migration and rollback drill.
+
+[Release notes](docs/enUS/release-notes-v2.0.0.md) · [Upgrade guide](docs/enUS/v2-readiness.md) · [Compatibility](COMPATIBILITY.md)
+
+### 默认启用后量子签名
+
+- **不兼容变更。** Go 模块和导入路径改为 `github.com/soulteary/grantseal/v2`。
+  许可和撤销列表默认使用 ML-DSA-65 与协议 v3。默认策略 `require-post-quantum`
+  接受 ML-DSA-44、ML-DSA-65、ML-DSA-87 及两个组件均验证通过的混合签名。
+  验证历史 Ed25519 v2 文件需显式选择兼容策略。
+- 保留原有 v2 和 v3 签名输入以及 schema 2 业务字段。轮换混合密钥时须同时
+  更换两个组件，即使在同一密钥标识下替换也适用。
+- 新增 OpenSSL 双向互验、v1.5.0 互操作测试、本地 ARM64 基准测试，以及模拟十年离线运行的迁移与回滚演练。
+
+[发布说明](docs/zhCN/release-notes-v2.0.0.md) · [升级指南](docs/zhCN/v2-readiness.md) · [兼容策略](COMPATIBILITY.md)
+
 ## [1.5.0] - 2026-12-18
 
 ### Offline deployment
@@ -555,6 +582,7 @@ written in Go 1.26 using **only the standard library**.
   is recorded here (see the 0.9.0 entry, which raises it to `2` and adds
   signing-domain separation).
 
+[2.0.0]: https://github.com/soulteary/grantseal/pull/28
 [1.5.0]: https://github.com/soulteary/grantseal/pull/27
 [1.4.1]: https://github.com/soulteary/grantseal/pull/26
 [1.4.0]: https://github.com/soulteary/grantseal/pull/25

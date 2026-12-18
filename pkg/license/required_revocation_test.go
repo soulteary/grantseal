@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 func TestRequiredListIsEnforcedAtEveryValidation(t *testing.T) {
@@ -18,12 +18,12 @@ func TestRequiredListIsEnforcedAtEveryValidation(t *testing.T) {
 	end := now.Add(time.Minute)
 	list := revV2(t, s, 8, now, end, "other")
 	// Even a list loaded in archival mode cannot extend this client's window.
-	provider, err := license.LoadRevocationListWithPolicy(ring, list, end.Add(time.Hour),
+	provider, err := loadLegacyListWithPolicy(ring, list, end.Add(time.Hour),
 		license.RevocationPolicy{}.WithoutFreshness())
 	requirePQ(t, err)
 	clock := &license.FixedClock{T: now}
 	manager := func(id string, n uint64, rp license.RevocationProvider) *license.Manager {
-		return license.NewManager(ring, license.WithClock(clock), license.WithRevocation(rp),
+		return legacyManager(ring, license.WithClock(clock), license.WithRevocation(rp),
 			license.WithRequiredRevocation(id, n))
 	}
 	ctx := license.ValidationContext{ProductID: req.ProductID, ClockSkew: 24 * time.Hour}

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 func timeNow() time.Time { return time.Now().UTC() }

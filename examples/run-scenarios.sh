@@ -30,8 +30,8 @@ cd "$REPO_ROOT"
 
 SCEN_DIR="examples/scenarios"
 OUT_DIR="examples/out"
-# 示例密钥写入 gitignored 的 examples/out/keys,避免在仓库根 keys/ 落盘。
-KEYS_DIR="$OUT_DIR/keys"
+# 示例密钥写入 gitignored 的 examples/out/keys-ml-dsa-65,避免在仓库根 keys/ 落盘。
+KEYS_DIR="$OUT_DIR/keys-ml-dsa-65"
 PRIV="$KEYS_DIR/k1-private.key"
 PUB="$KEYS_DIR/k1-public.key"
 KEY_ID="k1"
@@ -99,7 +99,7 @@ assert_status_code() {
 # ---- 1. 密钥(缺失时生成)----
 if [[ ! -f "$PRIV" || ! -f "$PUB" ]]; then
   echo "== keygen: 私钥/公钥缺失,生成 $KEY_ID =="
-  $TOOL keygen -key-id "$KEY_ID" -out-dir "$KEYS_DIR" -force
+  $TOOL keygen -key-id "$KEY_ID" -out-dir "$KEYS_DIR"
 else
   echo "== keygen: 复用已有密钥 $PRIV / $PUB =="
 fi

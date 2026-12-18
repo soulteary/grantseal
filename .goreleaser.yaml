@@ -1,14 +1,9 @@
 # goreleaser configuration for grantseal (github.com/soulteary/grantseal).
 # goreleaser v2 syntax.
 #
-# NOTE ON DEPRECATION WARNINGS: `dockers`, `docker_manifests` and `brews` are
-# marked deprecated by goreleaser, but their replacements (`dockers_v2` and
-# `homebrew_casks`) are GoReleaser Pro-only. On the free/OSS edition these
-# sections remain the supported way to build multi-arch images and Homebrew
-# packages, and they keep working for the entire v2 series (only removed in a
-# future v3). `goreleaser release` only warns; `goreleaser check` exits non-zero
-# on any deprecation, so do NOT gate CI on `goreleaser check` here — the release
-# workflow runs `release --clean`, which is unaffected by these warnings.
+# This configuration uses the legacy Docker and Homebrew sections supported
+# by the GoReleaser version pinned in CI. Check their migration requirements
+# before upgrading the release tool. The tap update is handled separately.
 version: 2
 
 project_name: grantseal
@@ -30,9 +25,8 @@ builds:
       # -s -w strips debug info; main.version is the CLI version variable
       # declared in cmd/license-tool/version.go.
       - -s -w -X main.version={{.Version}}
-    # Reproducible builds (P1-3 same-bytes guarantee): the release workflow
-    # builds once (--skip=publish) to verify the bytes, then re-runs goreleaser
-    # to publish and asserts the rebuilt archives/checksums are byte-identical.
+    # The workflow compares the archive hashes from the pre-publication
+    # build with those produced by the publish build and downloaded from GitHub.
     # Pin the binary's embedded mod time to the commit timestamp (instead of the
     # default "time goreleaser ran") so the two builds produce identical bytes.
     mod_timestamp: "{{ .CommitTimestamp }}"
@@ -48,10 +42,9 @@ archives:
   - id: license-tool
     ids:
       - license-tool
-    # Reproducible archives (P1-3 same-bytes guarantee): force every entry in
-    # the tar.gz/zip to the commit timestamp instead of the archiving wall
-    # clock, so the verify-build and publish-build produce byte-identical
-    # archives (and therefore identical checksums.txt and signatures).
+    # Use the commit timestamp to make the archives reproducible across builds.
+    # SBOMs and other generated files may differ. The release workflow checks
+    # the published manifest separately and compares only archive hashes.
     # v2.17.1 has no top-level archives.mtime; set it per entry source instead:
     #   builds_info.mtime -> the packed binary
     #   files[].info.mtime -> the extra files (LICENSE, README.md)
@@ -79,13 +72,9 @@ checksum:
   name_template: "checksums.txt"
   algorithm: sha256
 
-# Build/verify/publish atomicity (P1-3): create the GitHub Release as a DRAFT so
-# the tag, release notes and uploaded assets stay INVISIBLE to consumers until
-# the release workflow has verified the built bytes and explicitly promotes the
-# draft to published (`gh release edit --draft=false`). If any verification step
-# fails the draft is never promoted (and can be discarded), so users never see a
-# half-verified release. Image floating tags are only pushed in the publish
-# phase, which runs strictly after verification.
+# For a tag push, keep the GitHub release in draft until the workflow promotes
+# it. The Git tag itself is public. Image tags can become visible before final
+# verification and attestation. Wait for the workflow to succeed.
 #
 # Web-UI releases: when the release workflow is triggered by publishing a
 # GitHub Release from the web UI, the Release already EXISTS. goreleaser then
@@ -99,7 +88,7 @@ release:
   replace_existing_artifacts: true
 
 # Software Bill of Materials (P1-6). goreleaser invokes syft to emit a CycloneDX
-# SBOM per built archive; the resulting *.sbom.json files are attached to the
+# SBOM per built archive. The resulting *.sbom.cdx.json files are attached to the
 # GitHub Release as assets. syft must be on PATH wherever goreleaser runs this
 # stanza (both the release workflow and the ci.yml snapshot job install it via
 # anchore/sbom-action's pinned installer before running goreleaser). goreleaser
@@ -253,8 +242,8 @@ docker_manifests:
       - "soulteary/grantseal:latest-amd64"
       - "soulteary/grantseal:latest-arm64"
 
-# Keep a preview in dist. The release workflow updates the existing tap
-# formula and README together after verifying the published checksums.
+# Generate a local preview only. After checksum verification the release
+# workflow prepares a tap patch and can open a separate PR when configured.
 brews:
   - name: grantseal
     ids:

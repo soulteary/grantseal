@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // IssueRequest describes the license to issue. It mirrors the fields an issuer
@@ -31,8 +31,8 @@ type IssueRequest struct {
 }
 
 // BuildPayload assembles a Payload, generating a cryptographically random
-// license_id and serial_number when the request omits them. SignPayload runs
-// the full issuance checks after it stamps the key_id.
+// license_id and serial_number when omitted. The signer sets the key ID
+// and checks the resulting claims before signing.
 func BuildPayload(req IssueRequest) (*license.Payload, error) {
 	issuedAt := time.Now().UTC()
 	if req.IssuedAt != nil {
@@ -77,13 +77,12 @@ func BuildPayload(req IssueRequest) (*license.Payload, error) {
 	if p.DeviceBinding.Mode == "" {
 		p.DeviceBinding.Mode = license.DeviceModeNone
 	}
-	// Note: full static validation (which requires key_id) runs in
-	// Signer.SignPayload after the signer stamps the key_id.
+	// Full validation follows once the signer has set the key ID.
 	return p, nil
 }
 
 // ValidateForIssue checks a populated payload before issuing or renewing it.
-// The version checks apply to new issuance only, keeping the v2 reader stable.
+// Issuance checks version bounds without changing how existing files are read.
 func ValidateForIssue(p *license.Payload) error {
 	if err := license.ValidatePayloadStatic(p); err != nil {
 		return err
@@ -92,9 +91,7 @@ func ValidateForIssue(p *license.Payload) error {
 	return err
 }
 
-// Issue builds and signs a license in one step, returning the envelope. It runs
-// full static validation (with the signer's key_id stamped) so issuers cannot
-// mint structurally invalid licenses via this path.
+// Issue builds and signs a protocol v2 license using the Ed25519 signer.
 func Issue(s *Signer, req IssueRequest) (*license.Envelope, error) {
 	if s == nil {
 		return nil, fmt.Errorf("issuer: nil signer")
@@ -128,7 +125,7 @@ func randomID(n int) (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// randomSerial returns a grouped uppercase serial like ABCD-EF12-3456-7890.
+// randomSerial returns five hyphen-separated groups of four characters.
 func randomSerial() (string, error) {
 	b := make([]byte, 10)
 	if _, err := randRead(b); err != nil {

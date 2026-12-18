@@ -64,6 +64,9 @@ func TestDocumentedCommands(t *testing.T) {
 				if status != exitOK {
 					t.Fatalf("%s exited %d: %s", args[0], status, diag)
 				}
+				if args[0] == "keygen" && !strings.Contains(out, "grantseal-public-v3:ML-DSA-65:") {
+					t.Fatal("documented commands must generate ML-DSA-65 public keys")
+				}
 				if args[0] == "verify" && !strings.Contains(out, "LICENSE_OK") {
 					t.Fatalf("unexpected verify output: %s", out)
 				}

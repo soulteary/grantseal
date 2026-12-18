@@ -5,7 +5,7 @@ import (
 	"flag"
 	"io"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 func cmdInspect(args []string, stdout, stderr io.Writer) error {
@@ -14,8 +14,8 @@ func cmdInspect(args []string, stdout, stderr io.Writer) error {
 	licPath := fs.String("license", "", "path to the license file (required)")
 	pubPath := fs.String("pubkey", "", "path to an encoded public key file (required)")
 	keyID := fs.String("key-id", "", "key_id for the public key (default: from license)")
-	mode := policyFlag(fs, license.LegacyCompatible)
-	asJSON := fs.Bool("json", false, "print verified signature metadata and payload only, without checking entitlements")
+	mode := policyFlag(fs)
+	asJSON := fs.Bool("json", false, "print signature metadata and payload as JSON (neither output mode checks entitlements)")
 	if err := parseFlags(fs, args); err != nil {
 		return commandError(stdout, *asJSON, err)
 	}
@@ -46,6 +46,6 @@ func cmdInspect(args []string, stdout, stderr io.Writer) error {
 	if err := writeLine(stdout, string(out)); err != nil {
 		return err
 	}
-	fprintf(stderr, "note: signature verified; policy checks (time/device/product) NOT applied\n")
+	fprintf(stderr, "note: signature verified under the selected policy. Entitlements (time, device, product, version, revocation) were not checked.\n")
 	return nil
 }

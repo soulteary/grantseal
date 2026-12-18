@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 type listRequirement struct {
@@ -34,14 +34,18 @@ func listFlags(fs *flag.FlagSet) *listRequirement {
 		fs.Func("init-revocation-state", "create a new replay checkpoint from the verified list (once)", stateFlag(true))
 		fs.Func("revocation-state", "require and advance an existing signed list checkpoint", stateFlag(false))
 	}
-	fs.Func("revocation-list-id", "expected signed list ID (pair with -min-revocation-sequence)", func(s string) error {
+	requirement := " (required with a checkpoint)"
+	if r.readOnly {
+		requirement = " (required)"
+	}
+	fs.Func("revocation-list-id", "expected list ID paired with -min-revocation-sequence"+requirement, func(s string) error {
 		if r.id != "" || s == "" || strings.TrimSpace(s) != s {
 			return usageErrorf("expected one non-empty list ID without surrounding whitespace")
 		}
 		r.id = s
 		return nil
 	})
-	fs.Func("min-revocation-sequence", "minimum trusted decimal list sequence (positive)", func(s string) error {
+	fs.Func("min-revocation-sequence", "positive decimal sequence floor paired with -revocation-list-id"+requirement, func(s string) error {
 		n, err := strconv.ParseUint(s, 10, 64)
 		if r.min != 0 || err != nil || n == 0 {
 			return usageErrorf("expected one positive decimal sequence")

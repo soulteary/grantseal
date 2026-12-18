@@ -37,7 +37,7 @@ version for the module; a bump of any surface below is reflected there.
 
 - Field: `schema_version` inside the signed payload; also the revocation-list
   schema and the anti-rollback state format.
-- **Default protocol v2:** license payload `schema_version = 2` (signed under the
+- **Legacy protocol v2:** license payload `schema_version = 2` (signed under the
   domain-separation prefix `grantseal/license/v2\x00`); revocation list **v2**
   with domain-separation prefix `grantseal/revocation/v2\x00`.
 - Rules (forward-looking, in force from `1.0.0`) · 规则（自 `1.0.0` 起生效）:
@@ -50,10 +50,12 @@ version for the module; a bump of any surface below is reflected there.
     (MAJOR bump)** and must ship a migration note here and in `CHANGELOG.md`.
     (The historical `schema_version = 1` → `2` clean break predates `1.0.0`;
     see the *Version policy* section above.)
-  - Legacy v1 revocation lists are rejected **by default** and only accepted
-    when the caller opts in with `AllowLegacyV1Revocation()`.
+  - Legacy schema 1 revocation lists require `LoadRevocationListWithSignaturePolicy`,
+    a policy permitting Ed25519 with no protocol floor, explicit
+    `AllowLegacyV1Revocation()` and no list pin. They cannot satisfy
+    `WithRequiredRevocation`. CLI `verify` rejects them.
   - Legacy **v0.1.0 license payloads** (`schema_version = 1`) are **no longer
-    accepted**. Note the *actual* rejection code: v0.1.0 signed the canonical
+    accepted**. With an explicit v2 policy, the rejection path is as follows. v0.1.0 signed the canonical
     payload **directly, with no signing-domain prefix**, whereas the current
     verifier checks the Ed25519 signature over the domain-separated input
     (`grantseal/license/v2\x00` + canonical) *before* it parses the schema.
@@ -63,24 +65,53 @@ version for the module; a bump of any surface below is reflected there.
     payload carrying `schema_version != 2` gets *if* its signature verifies
     under the v2 domain — i.e. a v2-domain-signed payload with a mismatched
     schema field, not a genuine v0.1.0 artifact.) Either way the outcome is
-    fail-closed; licenses must be re-issued as v2. See `CHANGELOG.md` for the
+    fail-closed. Reissue only from approved business records. See `CHANGELOG.md` for the
     migration note.
 
 ### Signature protocols · 签名协议
 
-Software v1.4.0 adds experimental [wire protocol v3](docs/enUS/protocol-v3.md)
-as an explicit option. Both protocols carry schema 2 claims. Existing defaults
-and frozen v2 encodings stay in place. V3 requires typed keys and a compatible
-client policy for both licenses and revocation lists. Old clients cannot read v3.
-See [supported combinations](docs/enUS/compatibility.md) and [migration](docs/enUS/migration.md).
-Revocation key windows use verification time in v2 and signed issuance time in v3.
+**Grantseal v2.0.0** changes defaults without changing the bytes
+of either signing protocol. [Protocol v3](docs/enUS/protocol-v3.md), introduced
+as an option in v1.4.0, is now the default for licenses and revocation lists.
+Both protocols carry schema 2 claims. The v3 public key includes the suite tag.
+V2 list key windows use verification time. V3 uses signed issuance time.
 Applications must authenticate and refresh any custom revocation provider.
 
-软件 v1.4.0 显式增加实验性 [v3 签名协议](docs/zhCN/protocol-v3.md)。两种协议都沿用
-schema 2 业务载荷。v2 编码和默认行为保持不变，旧客户端无法读取 v3。
-许可和撤销列表使用 v3 时都需要带算法标识的密钥及兼容的客户端策略。
+**Grantseal v2.0.0** 调整了默认策略，两种协议的签名字节保持不变。
+许可和撤销列表默认使用 v1.4.0 引入的 [v3 协议](docs/zhCN/protocol-v3.md)。
+两种协议都沿用 schema 2 业务载荷。v3 公钥携带算法标签。
 v2 撤销密钥窗口以验证时间为准，v3 以签名体内的签发时间为准。
-应用须保证自定义撤销提供方可信且及时更新。参阅[兼容矩阵](docs/zhCN/compatibility.md)和[迁移指南](docs/zhCN/migration.md)。
+应用须保证自定义撤销提供方可信且及时更新。
+
+| Operation / 操作 | v1.5.0 | v2.0.0 |
+| --- | --- | --- |
+| Signing / 签发 | Ed25519 v2 | ML-DSA-65 v3 |
+| `verify`, `NewManager`, `VerifyFile`, `LoadRevocationList`, `LoadRevocationListWithPolicy` | `legacy-only` | `require-post-quantum` |
+| `inspect`, `diff`, `renew` input / 输入 | `legacy-compatible` | `require-post-quantum` |
+| Go module / 模块 | `github.com/soulteary/grantseal` | `github.com/soulteary/grantseal/v2` |
+
+These are signing and signature verification defaults. Required lists and clock
+rollback storage are separate opt-ins. The low-level `Verifier.Verify` remains
+v2-only. `migrate` requires an explicit v3 target. `migrate-check` accepts only
+`require-post-quantum` or `require-hybrid`.
+
+表中列出签发与验签的默认值。强制撤销列表和时钟防回拨存储均需另行配置。
+底层 `Verifier.Verify` 仍只处理协议 v2。`migrate` 必须显式指定 v3 目标签名套件。
+`migrate-check` 只接受 `require-post-quantum` 或 `require-hybrid`。
+旧版 schema 1 撤销列表仅限 Go SDK 显式兼容，要求允许 Ed25519、未设置协议下限、
+启用 `AllowLegacyV1Revocation()` 且未固定列表，不能用于强制撤销或 CLI `verify`。
+
+During [migration](docs/enUS/migration.md), set `-algorithm ed25519` for old keys
+and issuance, and choose `-policy legacy-only` for v2 or `-policy legacy-compatible`
+for a managed overlap. Update Go imports, including `/v2/pkg/license` and
+`/v2/pkg/fingerprint`. Apply a trusted [signature policy](docs/enUS/compatibility.md)
+to licenses and lists before changing clients. Never retry with a weaker mode on error.
+
+[迁移](docs/zhCN/migration.md)期间，处理旧密钥或签发旧许可时显式传入
+`-algorithm ed25519`。仅接受 v2 时使用 `-policy legacy-only`，新旧并行时使用
+`-policy legacy-compatible`。同步更新 Go 导入路径，包括 `/v2/pkg/license` 和
+`/v2/pkg/fingerprint`。升级客户端前为许可和列表配置可信[签名策略](docs/zhCN/compatibility.md)。
+失败时不得降级重试。
 
 The [v1.5.0 options](docs/enUS/offline-policy.md) add trusted client configuration.
 They do not change existing license, revocation or key encodings. Upgrade CLI binaries before deploying the new flags.
@@ -161,13 +192,13 @@ unknown editions) now consistently exits 2. Earlier builds could return 1
 for some configuration errors. License rejection still exits 1.
 
 Device requests use their own unsigned `schema_version: 1`. Batch manifests
-are local inputs. Neither changes the signed v2 license or revocation format.
+are local inputs. License and revocation claims retain schema 2 under both protocols.
 See [the delivery guide](./docs/enUS/delivery.md).
 
 `-json` 为可选参数，默认标准输出保持原格式。未对应授权错误码的命令行错误使用
 `CLI_USAGE` 或 `CLI_ERROR`。签发配置错误统一返回 2，早期版本对部分配置错误返回 1。
 授权验证拒绝仍返回 1。设备申请文件独立使用 v1，批量清单仅用于签发端，
-已签名授权和撤销列表默认继续使用 v2。详见[交付指南](./docs/zhCN/delivery.md)。
+两种签名协议下的许可和撤销列表都使用 schema 2 业务载荷。详见[交付指南](./docs/zhCN/delivery.md)。
 
 ## 4. Go API · Go 接口
 

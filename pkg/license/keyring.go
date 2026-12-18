@@ -9,9 +9,10 @@ import (
 	"time"
 )
 
-// KeyEntry describes one public verification key in the ring. It carries the
-// Ed25519 public key plus lifecycle metadata used to accept or reject
-// signatures. Only public material lives here — never a private key.
+// KeyEntry describes a trusted key ID and its lifecycle.
+// Set PublicKey for [KeyRing.Add], which accepts Ed25519 keys.
+// Leave it empty when passing a separate key to [KeyRing.AddEncodedKey]
+// or [KeyRing.AddVerificationKey].
 type KeyEntry struct {
 	KeyID     string
 	PublicKey ed25519.PublicKey
@@ -21,9 +22,9 @@ type KeyEntry struct {
 	NotAfter  *time.Time
 }
 
-// KeyRing is a concurrency-safe collection of public keys keyed by key_id.
-// Old keys are retained after rotation so previously issued licenses keep
-// verifying, as long as their key remains present and enabled.
+// KeyRing holds trusted public keys for both protocols and is safe for
+// concurrent use. Rotate to a distinct key ID to keep earlier signatures
+// verifiable. Replacing the key at an existing ID discards the previous key.
 type KeyRing struct {
 	mu   sync.RWMutex
 	keys map[string]KeyEntry
@@ -59,7 +60,7 @@ func cloneKeyEntry(e KeyEntry) KeyEntry {
 	return out
 }
 
-// Add inserts or replaces a key entry. It validates the public-key length.
+// Add inserts or replaces an Ed25519 key entry and validates the key length.
 func (r *KeyRing) Add(e KeyEntry) error {
 	if e.KeyID == "" {
 		return newError(CodeMalformed, "empty key_id", nil)
@@ -91,10 +92,8 @@ func (r *KeyRing) AddPublicKey(keyID string, pub ed25519.PublicKey) error {
 	return r.Add(KeyEntry{KeyID: keyID, PublicKey: pub, Enabled: true})
 }
 
-// AddPublicKeyBase64 decodes a Base64URL-encoded public key and adds it.
-// Only base64.URLEncoding is accepted (the canonical encoding produced by the
-// issuer); the standard-alphabet fallback was removed so encoding is strict and
-// unambiguous across producers and consumers.
+// AddPublicKeyBase64 imports a legacy Ed25519 key using base64.URLEncoding.
+// Use [KeyRing.AddEncodedKey] for tagged protocol v3 keys.
 func (r *KeyRing) AddPublicKeyBase64(keyID, encoded string) error {
 	b, err := base64.URLEncoding.DecodeString(encoded)
 	if err != nil {
@@ -152,15 +151,12 @@ func (r *KeyRing) CheckKeyPolicy(e KeyEntry, issuedAt time.Time) error {
 	return nil
 }
 
-// Lookup resolves a key_id to its entry, honoring enabled/revoked/time windows
-// evaluated at `now`. It returns a stable error Code so callers can distinguish
-// unknown vs disabled vs revoked vs out-of-window keys.
+// Lookup resolves an Ed25519 key and checks its enabled status, revocation
+// and validity window at the supplied verification time.
 //
-// Deprecated: Lookup evaluates the key window against `now` (wall-clock at
-// verification), which incorrectly rejects licenses signed by a key that has
-// since expired. Prefer LookupPublicKey + CheckKeyPolicy(entry, Payload.IssuedAt)
-// for issuance-window semantics. Retained for the revocation path and callers
-// that intentionally want a now-based window.
+// Deprecated: Use [KeyRing.LookupPublicKey] and [KeyRing.CheckKeyPolicy]
+// for issuance-time checks. Legacy Ed25519 revocation lists still resolve
+// keys at verification time.
 func (r *KeyRing) Lookup(keyID string, now time.Time) (KeyEntry, error) {
 	e, err := r.LookupPublicKey(keyID)
 	if err != nil {

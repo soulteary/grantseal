@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/internal/issuer"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // The benchmarks below intentionally build every input (keys, payloads,
@@ -160,7 +160,7 @@ func benchRevocationProvider(b *testing.B, s *issuer.Signer, ring *license.KeyRi
 	if err != nil {
 		b.Fatalf("marshal revocation envelope: %v", err)
 	}
-	rp, err := license.LoadRevocationList(ring, data, now)
+	rp, err := loadLegacyList(ring, data, now)
 	if err != nil {
 		b.Fatalf("load revocation list: %v", err)
 	}

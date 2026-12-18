@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/internal/issuer"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // GenerateKeyPair rejects an empty key_id.
@@ -198,7 +198,7 @@ func TestIssueHonoursExplicitFields(t *testing.T) {
 	if err := ring.AddPublicKeyBase64("k1", kp.PublicKeyBase64()); err != nil {
 		t.Fatal(err)
 	}
-	payload, err := license.NewManager(ring).Inspect(data)
+	payload, err := license.NewManager(ring, license.WithSignaturePolicy(license.SignaturePolicy{Mode: license.LegacyOnly})).Inspect(data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestBuildRevocationList(t *testing.T) {
 	if err := ring.AddPublicKeyBase64("k1", kp.PublicKeyBase64()); err != nil {
 		t.Fatal(err)
 	}
-	rp, err := license.LoadRevocationListWithPolicy(ring, data, time.Now().UTC(), license.RevocationPolicy{AllowLegacyV1: true})
+	rp, err := license.LoadRevocationListWithSignaturePolicy(ring, data, time.Now().UTC(), license.RevocationPolicy{AllowLegacyV1: true}, license.SignaturePolicy{Mode: license.LegacyOnly})
 	if err != nil {
 		t.Fatalf("load revocation list: %v", err)
 	}

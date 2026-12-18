@@ -2,11 +2,14 @@
 
 [中文](../zhCN/post-quantum.md) · [Compatibility](compatibility.md) · [Migration](migration.md) · [Key management](key-management.md)
 
-**Experimental, opt-in in v1.4.0.** Ed25519 and protocol v2 remain the defaults. For new, long-lived deployments that can update all clients, start your evaluation with **ML-DSA-65**. This project recommendation balances storage and security margin. Go's general-purpose guidance favors ML-DSA-44. Measure on your target devices before committing.
+**ML-DSA-65 is the default signing suite in Grantseal v2.0.0.**
+The verification default accepts all three ML-DSA parameter sets and the hybrid suite.
+See the [upgrade and verification guide](v2-readiness.md) for migration steps and interoperability checks.
+The project selected ML-DSA-65 to balance storage and security margin. Go's general-purpose guidance favors ML-DSA-44. Measure on your target devices before committing.
 
 ## Why plan ahead?
 
-A machine installed today may still trust the same verification keys a decade from now. RSA signatures depend on assumptions about integer factorization. Ed25519 uses elliptic-curve discrete logarithms. Both face a future threat from a sufficiently capable quantum computer. Grantseal supports Ed25519 in v2 and has no RSA mode. ML-DSA uses module lattices and is designed to resist known classical and quantum attacks. Neither this design nor a specific migration deadline predicts when such a computer might exist.
+A machine installed today may still trust the same verification keys a decade from now. RSA signatures depend on assumptions about integer factorization. Ed25519 uses elliptic-curve discrete logarithms. Both face a future threat from a sufficiently capable quantum computer. Grantseal supports standalone Ed25519 in protocol v2 and has no RSA mode. ML-DSA uses module lattices and is designed to resist known classical and quantum attacks. Neither this design nor a specific migration deadline predicts when such a computer might exist.
 
 AI can help review implementations, generate test cases and organize an inventory. An AI-generated claim about a mathematical breakthrough needs independent review and reproduction. It cannot justify accepting a failed signature or retiring keys without an approved transition. The concern here is future forgery of trusted records. License contents remain readable today.
 
@@ -44,11 +47,13 @@ go run ./cmd/license-tool verify -policy require-post-quantum -product acme-app 
   -key-id k1 -pubkey ./_keys/pq/k1-public.key -license pq.lic -revocation pq.rev -json
 ```
 
-Expect `LICENSE_OK`, `protocol_version: 3` and `algorithm: ML-DSA-65`. Inspection verifies authenticity for diagnostics. Only verification evaluates product, time, version, device and supplied revocation constraints. Omit `-policy` on `verify` and the example must fail because v2 remains the default. Never retry with a weaker preset.
+Expect `LICENSE_OK`, `protocol_version: 3` and `algorithm: ML-DSA-65`. Inspection verifies authenticity for diagnostics. Only verification evaluates product, time, version, device and supplied revocation constraints. Grantseal v2.0.0 also accepts this example if `-policy` is omitted. In v1.5.0, specify the policy explicitly for `verify`. Never retry with a weaker preset.
 
 ## Pin the expected suite in Go
 
-Import `github.com/soulteary/grantseal/pkg/license`. Supply public key text from a trusted release. The following minimal example pins a single suite. For installations requiring revocation, provide a verified provider in `Config.Revocation` as described in [key management](key-management.md). Check the returned error before using any feature.
+Import `github.com/soulteary/grantseal/v2/pkg/license`. Supply public key text from a trusted release. The example pins ML-DSA-65 and omits revocation checks. Check the returned error before using any feature.
+
+`Config.Revocation` supplies an optional provider. To require a specific signed list on every validation, load it with `RevocationPolicy.WithList` and use `NewManager` with `WithSignaturePolicy`, `WithRevocation` and `WithRequiredRevocation`. See [offline client policy](offline-policy.md).
 
 ```go
 func verifyOrder(path, trustedPublicKey string) (license.ValidationResult, error) {

@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 func cmdVerify(args []string, stdout, stderr io.Writer) error {
@@ -16,16 +16,16 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	licPath := fs.String("license", "", "path to the license file (required)")
 	var pubkeys pubkeyFlags
 	fs.Var(&pubkeys, "pubkey", "public key: an encoded key file path, or keyID=path (repeatable for a multi-key ring)")
-	keyringPath := fs.String("keyring", "", "path to a JSON keyring file ({\"keys\":[{key_id,public_key,...}]}); combine with or instead of -pubkey")
+	keyringPath := fs.String("keyring", "", "JSON file with a keys array of key_id and public_key entries (may be combined with -pubkey)")
 	revKeyringPath := fs.String("revocation-keyring", "", "optional separate JSON keyring authenticating the revocation list (defaults to the verification keys)")
 	keyID := fs.String("key-id", "", "key_id for a bare -pubkey path (default: derive from license)")
 	product := fs.String("product", "", "expected product_id (required; scopes validation to a product)")
 	version := fs.String("version", "", "running product version (required for version-constrained licenses)")
 	device := fs.String("device", "", "device fingerprint (required for device-bound licenses)")
-	revPath := fs.String("revocation", "", "path to a signed revocation list (optional)")
-	clockSkew := fs.Duration("clock-skew", 0, "tolerated clock skew (e.g. 2s, 5m); 0 uses the default/env value")
+	revPath := fs.String("revocation", "", "signed list file (required with -revocation-keyring, list pins or a checkpoint)")
+	clockSkew := fs.Duration("clock-skew", 0, "license clock tolerance, e.g. 2s or 5m (0 uses the configured default, list freshness is unaffected)")
 	pins := listFlags(fs)
-	mode := policyFlag(fs, license.LegacyOnly)
+	mode := policyFlag(fs)
 	asJSON := fs.Bool("json", false, "print a machine-readable validation result")
 	if err := parseFlags(fs, args); err != nil {
 		return commandError(stdout, *asJSON, err)

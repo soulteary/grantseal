@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // makeEntry builds a KeyEntry with a real Ed25519 public key plus a validity

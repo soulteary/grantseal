@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/soulteary/grantseal/internal/issuer"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // cmdFunc is the shared shape of every subcommand handler after the exit-code
@@ -37,17 +37,23 @@ func runCLI(args ...string) (stdout, stderr string, code int) {
 	return out.String(), errBuf.String(), code
 }
 
-// newTestKeyPair writes a key pair to a temp dir and returns paths + key id.
+// Fixtures exercise the default path unless they require legacy wire data.
 func newTestKeyPair(t *testing.T, keyID string) (dir, privPath, pubPath string) {
 	t.Helper()
+	return testKeyPair(t, keyID, license.DefaultAlgorithm)
+}
+
+func legacyTestKeyPair(t *testing.T, keyID string) (dir, privPath, pubPath string) {
+	t.Helper()
+	return testKeyPair(t, keyID, license.AlgorithmEd25519)
+}
+
+func testKeyPair(t *testing.T, keyID string, algorithm license.Algorithm) (dir, privPath, pubPath string) {
+	t.Helper()
 	dir = t.TempDir()
-	kp, err := issuer.GenerateKeyPair(keyID)
+	privPath, pubPath, err := issuer.GenerateKeyFiles(algorithm, keyID, dir, false)
 	if err != nil {
-		t.Fatalf("GenerateKeyPair: %v", err)
-	}
-	privPath, pubPath, err = kp.WriteKeyFiles(dir, false)
-	if err != nil {
-		t.Fatalf("WriteKeyFiles: %v", err)
+		t.Fatal(err)
 	}
 	return dir, privPath, pubPath
 }
@@ -92,7 +98,7 @@ func TestCmdKeygenRequiresKeyID(t *testing.T) {
 
 func TestCmdKeygenWritesFiles(t *testing.T) {
 	dir := t.TempDir()
-	out, err := callCmd(cmdKeygen, []string{"-key-id", "k1", "-out-dir", dir})
+	out, err := callCmd(cmdKeygen, []string{"-algorithm", "ed25519", "-key-id", "k1", "-out-dir", dir})
 	if err != nil {
 		t.Fatalf("cmdKeygen: %v", err)
 	}
@@ -228,7 +234,7 @@ func TestCmdRevokeListRoundTrip(t *testing.T) {
 	}
 	pubB64, _ := os.ReadFile(pubPath)
 	ring := license.NewKeyRing()
-	if err := ring.AddPublicKeyBase64("k1", string(pubB64)); err != nil {
+	if err := ring.AddEncodedKey(license.KeyEntry{KeyID: "k1", Enabled: true}, string(pubB64)); err != nil {
 		t.Fatal(err)
 	}
 	rp, err := license.LoadRevocationList(ring, revData, timeNow())
@@ -256,7 +262,7 @@ func TestCmdRevokeListIDsFile(t *testing.T) {
 	}
 	pubB64, _ := os.ReadFile(pubPath)
 	ring := license.NewKeyRing()
-	if err := ring.AddPublicKeyBase64("k1", string(pubB64)); err != nil {
+	if err := ring.AddEncodedKey(license.KeyEntry{KeyID: "k1", Enabled: true}, string(pubB64)); err != nil {
 		t.Fatal(err)
 	}
 	rp, err := license.LoadRevocationList(ring, revData, timeNow())

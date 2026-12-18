@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/soulteary/grantseal/internal/issuer"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // revokeListFlags holds the parsed flags for the revoke-list subcommand.
@@ -33,11 +33,11 @@ func registerRevokeListFlags(fs *flag.FlagSet) *revokeListFlags {
 		keyID:     fs.String("key-id", "", "key_id for the signature (required)"),
 		ids:       fs.String("ids", "", "comma-separated license_ids to revoke"),
 		idsFile:   fs.String("ids-file", "", "file with one license_id per line"),
-		listID:    fs.String("list-id", "", "logical list id (required unless -v1; separate client high-water mark)"),
+		listID:    fs.String("list-id", "", "stable list ID across key rotations (required unless -v1)"),
 		sequence:  fs.Uint64("sequence", 0, "monotonically increasing publication counter (required unless -v1)"),
-		expiresAt: fs.String("expires-at", "", "expiry as RFC3339 (e.g. 2026-12-31T00:00:00Z); mutually exclusive with -ttl"),
-		ttl:       fs.Duration("ttl", 0, "time-to-live from now (e.g. 720h); mutually exclusive with -expires-at"),
-		v1:        fs.Bool("v1", false, "emit a LEGACY v1 list (no replay resistance; clients must opt in to accept)"),
+		expiresAt: fs.String("expires-at", "", "future RFC3339 expiry (choose this or -ttl unless using -v1)"),
+		ttl:       fs.Duration("ttl", 0, "positive lifetime from now, e.g. 720h (choose this or -expires-at unless using -v1)"),
+		v1:        fs.Bool("v1", false, "emit a legacy list with -algorithm ed25519 (no replay protection, rejected by CLI verify)"),
 		out:       fs.String("out", "", "output revocation file path (default stdout)"),
 		force:     fs.Bool("force", false, "overwrite existing output file"),
 	}

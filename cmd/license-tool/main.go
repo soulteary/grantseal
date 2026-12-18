@@ -1,8 +1,8 @@
-// Command license-tool is the issuer-side CLI for grantseal. It generates keys,
-// issues and inspects licenses, verifies licenses client-side, produces device
-// fingerprints, and builds signed revocation lists.
+// Command license-tool issues and verifies Grantseal licenses, creates device
+// requests and signed revocation lists, and checks license migrations.
 //
-// Private-key handling is delegated to internal/issuer. Private keys are never printed to stdout.
+// Only issuer operations need private keys. Client applications can import
+// pkg/license directly for verification.
 package main
 
 import (
@@ -18,19 +18,19 @@ Usage:
   license-tool <command> [flags]
 
 Commands:
-  algorithms    List signature suites, protocols and key sizes
-  keygen        Generate a signing key pair (default Ed25519)
+  algorithms    List defaults, signature suites, protocols and key sizes
+  keygen        Generate a signing key pair (default ML-DSA-65)
   public-key    Print the encoded public key derived from a private key
   lint          Check issue configuration without a private key
   request       Create an offline device request
   batch         Issue licenses from a batch manifest
   renew         Extend a signed subscription
   diff          Compare two signed license documents
-  migrate       Reissue an approved legacy license under a new suite
-  migrate-check Check a v2 to v3 replacement on the target device
+  migrate       Reissue an approved v2 license under an explicit v3 suite
+  migrate-check Check a v2 to v3 replacement without granting access
   issue         Issue and sign a license from a JSON config
-  verify        Verify + policy-validate a license against a public key
-  inspect       Verify signature and inspect claims (no entitlement checks)
+  verify        Validate a license (default require-post-quantum)
+  inspect       Verify the signature and show claims (no entitlement checks)
   fingerprint   Compute this device's fingerprint / request code
   revoke-list   Build a signed revocation list
   version       Print the license-tool version
@@ -57,9 +57,9 @@ const (
 
 // run dispatches a single license-tool invocation and returns its process exit
 // code. It is the single place where errors are classified into exit codes, so
-// main() only needs to forward the result. Normal output is written to stdout;
-// diagnostics and usage text go to stderr. Classification uses error types
-// (flag.ErrHelp and *usageError) rather than matching error strings.
+// main() only needs to forward the result. Normal output and top-level help
+// go to stdout. Subcommand help, usage errors and diagnostics go to stderr.
+// Classification uses error types (flag.ErrHelp and *usageError).
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) < 1 {
 		fprintf(stderr, "%s", usage)

@@ -2,7 +2,9 @@
 
 [English](../enUS/offline-policy.md) · [兼容矩阵](compatibility.md) · [迁移流程](migration.md) · [安全边界](SECURITY.md)
 
-以下功能自 v1.5.0 起提供，均需显式启用。先升级验证端，v1.4.x 的命令行工具无法识别新参数。
+v2.0.0 未指定策略时使用 `require-post-quantum`。该默认值只约束签名算法，
+如需强制校验撤销列表，请单独设置列表约束。以下可选功能自 v1.5.0 起提供。
+先升级验证端，v1.4.x 的命令行工具无法识别新参数。
 将策略、公钥、预期列表 ID 和最低序号放入经过认证且有防回退保护的软件或配置更新包。
 Grantseal 不对策略文件签名，也无法判断其来源。请与客户提交的许可文件分开管理。
 能修改这些可信设置的人可以改变验证结果。
@@ -33,7 +35,8 @@ Go 结构体允许用空切片拒绝全部算法，JSON 中省略允许列表则
 `ed25519` 截止时间只作用于独立的 Ed25519 签名，退役混合套件需单独配置 `hybrid`。
 
 `verify`、`inspect`、`diff`、`renew` 和 `migrate-check` 可指定一次 `-policy-file` 或一次 `-policy`。
-二者互斥。文件读取或解析失败时立即停止。策略内容非法返回退出码 2 和 `LICENSE_SIGNATURE_POLICY`，
+二者互斥。`migrate-check` 的目标模式仅支持 `require-post-quantum` 或 `require-hybrid`。
+文件读取或解析失败时立即停止。策略内容非法返回退出码 2 和 `LICENSE_SIGNATURE_POLICY`，
 有效策略拒绝文件返回退出码 1。运行时授权应使用 `verify`。参阅[经过自动测试的命令](migration.md)。
 
 ## 绑定撤销列表
@@ -43,12 +46,12 @@ Go 结构体允许用空切片拒绝全部算法，JSON 中省略允许列表则
 最低序号为十进制正整数，范围为 uint64。用独立的 `-revocation-keyring` 限定列表签名人。密钥轮换时保留全部已撤销 ID。
 
 1. 用 `license.ParseSignaturePolicyJSON` 解析可信配置。出现错误就停止。
-2. 将 `RevocationPolicy.WithList("orders", 4)` 传给 `LoadRevocationListWithSignaturePolicy`。
+2. 将 `license.RevocationPolicy{}.WithList("orders", 4)` 传给 `LoadRevocationListWithSignaturePolicy`。
    加载器在更新防重放记录前检查已签名的 schema 2 列表标识与序号。启用新鲜度检查时，首次安装也必须满足
    `issued_at <= now < expires_at`。生产环境应保持检查开启。用 `VerifiedRevocationInfo` 读取已认证的列表元数据快照。
 3. 向 `NewManager` 传入 `WithSignaturePolicy`、`WithRevocation` 和 `WithRequiredRevocation("orders", 4)`。
-   每次 `Validate` 或 `CheckMigration` 都严格复查上述有效窗口，无时钟容差或宽限期，永久许可和归档列表也一样。
-   缺失列表、旧版列表和自定义提供方均不满足要求。公钥、策略或列表更新后，重新加载列表并构建管理器。
+   每次 `Validate` 或 `CheckMigration` 都严格复查列表有效窗口，无时钟容差或宽限期，永久许可和归档列表也一样。
+   未提供列表、使用 schema 1 列表或使用自定义提供方均不满足要求。使用 Ed25519 签名的 schema 2 列表还需验证策略明确允许协议 v2。公钥、策略或列表更新后，重新加载列表并构建管理器。
 4. 部署时先用 `CheckMigration` 核对新旧许可的签名及权益，实际授权仍要调用 `Validate`。
    [Go 集成测试](../../pkg/license/offline_policy_test.go)演示了如何拒绝已经撤销的订单。
 
@@ -74,7 +77,12 @@ Go 结构体允许用空切片拒绝全部算法，JSON 中省略允许列表则
 `LICENSE_REVOCATION_STATE_INTEGRITY_FAILURE`。初次初始化失败可能留下空锁文件。不要通过删除状态文件重试。
 用受保护的本机目录权限或 Windows ACL 限制访问。不要依赖网络共享目录的锁语义。平台缺少锁支持时拒绝启用此选项。
 
-计划轮换时，在旧公钥仍受信任的窗口内，先用新密钥签发并接受序号更高的列表，再停用旧密钥。
+计划从 Ed25519 迁移到 v3 时，在获批的过渡期内通过 `-revocation-keyring` 同时信任新旧列表公钥。
+用 `verify` 加上 `-revocation-state orders.state` 和允许两种签名的过渡策略，验证新签发的 v3 列表。
+无其他约束时可用 `-policy legacy-compatible`。如需保留算法白名单或退役时间，请用 `-policy-file` 加载获批的过渡配置。
+列表 ID 须保持不变，序号须提高，并保留所有仍生效的撤销记录。确认检查点已推进后，再停用旧签名密钥并启用目标策略。
+`migrate-check` 只读取检查点。
+
 若密钥已泄漏或历史状态无法验签，应停止授权，独立核对最新序号。通过可信更新提高下限，以新签名列表在新路径重新部署。
 切勿为恢复状态重新信任已泄漏的密钥。还要独立防范旧磁盘快照回滚。签名本身无法证明一份列表是最新的。
 

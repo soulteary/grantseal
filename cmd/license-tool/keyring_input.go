@@ -5,17 +5,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
-// keyringFileEntry is one key in a -keyring JSON file. It mirrors the fields of
-// license.KeyEntry that make sense on disk: public_key holds the distribution string
-// (legacy Base64URL or a tagged v3 public key), enabled/revoked are lifecycle kill switches,
-// and not_before/not_after bound the issuance window (RFC3339, optional).
-//
-// enabled defaults to true when omitted so a minimal `{"key_id","public_key"}`
-// entry behaves like the single-key AddPublicKeyBase64 path. Set it explicitly
-// to false to model a disabled key.
+// keyringFileEntry requires key_id and public_key. The latter is a Base64URL
+// Ed25519 key or a tagged v3 key. Keys are enabled by default. A revoked or
+// disabled key cannot verify documents. The optional RFC3339 not_before and
+// not_after fields limit the issuance window.
 type keyringFileEntry struct {
 	KeyID     string `json:"key_id"`
 	PublicKey string `json:"public_key"`
@@ -30,11 +26,8 @@ type keyringFile struct {
 	Keys []keyringFileEntry `json:"keys"`
 }
 
-// pubkeyFlags collects repeated -pubkey values so both the legacy single
-// `-pubkey path` form and the new `-pubkey keyID=path` form can be supplied
-// (repeatable). Each raw value is stored verbatim and interpreted later once
-// the license's key_id is known (the bare form derives its key_id from the
-// license/-key-id flag, exactly as before).
+// pubkeyFlags collects repeated -pubkey values. Verify accepts bare paths or
+// keyID=path. Migrate-check requires an explicit ID for each path.
 type pubkeyFlags struct {
 	values []string
 }
@@ -53,20 +46,12 @@ type pubkeySpec struct {
 	path  string
 }
 
-// parsePubkeyValue splits a -pubkey value into an optional keyID and a path.
-// The keyID=path form binds the key to a specific key_id; the bare path form
-// leaves keyID empty (the caller resolves it from the license/-key-id, matching
-// the historical single-key behavior). A leading `keyID=` with an empty path,
-// or an empty keyID before `=`, is rejected as a usage error.
+// parsePubkeyValue treats the first '=' as a separator only if it follows a
+// nonempty ID without path separators. Use ./a=b to pass a bare file named a=b.
 func parsePubkeyValue(v string) (pubkeySpec, error) {
-	// Only treat the FIRST '=' as the separator so a path containing '=' still
-	// works in the bare form is not misparsed: the keyID form requires a
-	// non-empty, path-free identifier before the '='.
 	if i := strings.IndexByte(v, '='); i >= 0 {
 		keyID := v[:i]
 		path := v[i+1:]
-		// A value like "/a=b/c" is a path, not a keyID: a real keyID has no
-		// path separators. Fall through to bare-path handling in that case.
 		if keyID != "" && !strings.ContainsAny(keyID, "/\\") {
 			if path == "" {
 				return pubkeySpec{}, usageErrorf("verify: -pubkey %q has an empty path (want keyID=path)", v)
@@ -80,16 +65,8 @@ func parsePubkeyValue(v string) (pubkeySpec, error) {
 	return pubkeySpec{path: v}, nil
 }
 
-// buildVerifyKeyRing assembles the verification key ring from the repeatable
-// -pubkey flags and an optional -keyring file. It is additive over the legacy
-// single-key behavior:
-//   - a single bare `-pubkey path` (no -keyring) reproduces the old flow: the
-//     key is added under defaultKeyID (derived from the license/-key-id).
-//   - `-pubkey keyID=path` (repeatable) and/or `-keyring file` populate a
-//     multi-key ring.
-//
-// A duplicate key_id (same id supplied twice across any source) is rejected as
-// a usage error so an ambiguous ring can never silently shadow a key.
+// buildVerifyKeyRing combines -pubkey values and an optional JSON keyring.
+// Bare paths need a defaultKeyID. Duplicate IDs across any sources are rejected.
 func buildVerifyKeyRing(pubkeys []string, keyringPath, defaultKeyID string) (*license.KeyRing, error) {
 	ring := license.NewKeyRing()
 	if keyringPath != "" {

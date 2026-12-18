@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // FuzzParseEnvelope ensures the envelope parser never panics on arbitrary input

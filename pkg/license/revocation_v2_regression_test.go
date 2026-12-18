@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/internal/issuer"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // TestRevocationReplayRejectsOlderSequence asserts that once a revocation list
@@ -42,11 +42,11 @@ func TestRevocationReplayRejectsOlderSequence(t *testing.T) {
 		return data
 	}
 
-	if _, err := license.LoadRevocationListWithPolicy(ring, newList(100), now, pol); err != nil {
+	if _, err := loadLegacyListWithPolicy(ring, newList(100), now, pol); err != nil {
 		t.Fatalf("accept seq=100: %v", err)
 	}
 	// Now a strictly older sequence must be rejected as stale/replay.
-	_, err := license.LoadRevocationListWithPolicy(ring, newList(99), now, pol)
+	_, err := loadLegacyListWithPolicy(ring, newList(99), now, pol)
 	if license.CodeOf(err) != license.CodeRevocationStale {
 		t.Fatalf("older sequence must be rejected as stale, got %s", license.CodeOf(err))
 	}
@@ -69,11 +69,11 @@ func TestRevocationV1RejectedByDefault(t *testing.T) {
 	}
 
 	// Default: v1 rejected.
-	if _, derr := license.LoadRevocationList(ring, data, now); license.CodeOf(derr) != license.CodeUnsupportedSchema {
+	if _, derr := loadLegacyList(ring, data, now); license.CodeOf(derr) != license.CodeUnsupportedSchema {
 		t.Fatalf("v1 must be rejected by default, got %s", license.CodeOf(derr))
 	}
 	// Opt-in: v1 accepted.
-	rp, aerr := license.LoadRevocationListWithPolicy(ring, data, now, license.RevocationPolicy{AllowLegacyV1: true})
+	rp, aerr := loadLegacyListWithPolicy(ring, data, now, license.RevocationPolicy{AllowLegacyV1: true})
 	if aerr != nil {
 		t.Fatalf("v1 with opt-in should load: %v", aerr)
 	}
@@ -113,7 +113,7 @@ func TestRevocationFromFutureRejected(t *testing.T) {
 	// issued far in the future relative to `now`.
 	data := revV2(t, s, 1, now.Add(48*time.Hour), now.Add(72*time.Hour), "lic_x")
 	pol := license.RevocationPolicy{ClockSkew: time.Minute}
-	if _, err := license.LoadRevocationListWithPolicy(ring, data, now, pol); license.CodeOf(err) != license.CodeRevocationFromFuture {
+	if _, err := loadLegacyListWithPolicy(ring, data, now, pol); license.CodeOf(err) != license.CodeRevocationFromFuture {
 		t.Fatalf("future issued_at must be rejected, got %s", license.CodeOf(err))
 	}
 }
@@ -126,7 +126,7 @@ func TestRevocationExpiredRejected(t *testing.T) {
 	now := time.Now().UTC()
 	data := revV2(t, s, 1, now.Add(-72*time.Hour), now.Add(-48*time.Hour), "lic_x")
 	pol := license.RevocationPolicy{ClockSkew: time.Minute}
-	if _, err := license.LoadRevocationListWithPolicy(ring, data, now, pol); license.CodeOf(err) != license.CodeRevocationExpired {
+	if _, err := loadLegacyListWithPolicy(ring, data, now, pol); license.CodeOf(err) != license.CodeRevocationExpired {
 		t.Fatalf("expired list must be rejected, got %s", license.CodeOf(err))
 	}
 }
@@ -142,16 +142,16 @@ func TestRevocationSameSequenceDifferentContentRejected(t *testing.T) {
 	pol := license.RevocationPolicy{StateStore: store}
 
 	first := revV2(t, s, 5, now, now.Add(30*24*time.Hour), "lic_a")
-	if _, err := license.LoadRevocationListWithPolicy(ring, first, now, pol); err != nil {
+	if _, err := loadLegacyListWithPolicy(ring, first, now, pol); err != nil {
 		t.Fatalf("accept seq=5: %v", err)
 	}
 	// Same sequence, identical content: idempotent re-acceptance.
-	if _, err := license.LoadRevocationListWithPolicy(ring, first, now, pol); err != nil {
+	if _, err := loadLegacyListWithPolicy(ring, first, now, pol); err != nil {
 		t.Fatalf("re-accept identical seq=5: %v", err)
 	}
 	// Same sequence, DIFFERENT content: rollback attempt.
 	conflict := revV2(t, s, 5, now, now.Add(30*24*time.Hour), "lic_b")
-	if _, err := license.LoadRevocationListWithPolicy(ring, conflict, now, pol); license.CodeOf(err) != license.CodeRevocationRollback {
+	if _, err := loadLegacyListWithPolicy(ring, conflict, now, pol); license.CodeOf(err) != license.CodeRevocationRollback {
 		t.Fatalf("same-seq different-content must be rejected, got %s", license.CodeOf(err))
 	}
 }
@@ -165,10 +165,10 @@ func TestRevocationHigherSequenceAccepted(t *testing.T) {
 	store := license.NewMemRevocationStateStore()
 	pol := license.RevocationPolicy{StateStore: store}
 
-	if _, err := license.LoadRevocationListWithPolicy(ring, revV2(t, s, 10, now, now.Add(24*time.Hour), "lic_a"), now, pol); err != nil {
+	if _, err := loadLegacyListWithPolicy(ring, revV2(t, s, 10, now, now.Add(24*time.Hour), "lic_a"), now, pol); err != nil {
 		t.Fatalf("accept seq=10: %v", err)
 	}
-	rp, err := license.LoadRevocationListWithPolicy(ring, revV2(t, s, 11, now, now.Add(24*time.Hour), "lic_a", "lic_b"), now, pol)
+	rp, err := loadLegacyListWithPolicy(ring, revV2(t, s, 11, now, now.Add(24*time.Hour), "lic_a", "lic_b"), now, pol)
 	if err != nil {
 		t.Fatalf("accept seq=11: %v", err)
 	}
@@ -231,7 +231,7 @@ func TestFileRevocationStateStoreRoundTrip(t *testing.T) {
 	now := time.Now().UTC()
 	pol := license.RevocationPolicy{StateStore: store}
 
-	if _, err := license.LoadRevocationListWithPolicy(ring, revV2(t, s, 7, now, now.Add(24*time.Hour), "lic_a"), now, pol); err != nil {
+	if _, err := loadLegacyListWithPolicy(ring, revV2(t, s, 7, now, now.Add(24*time.Hour), "lic_a"), now, pol); err != nil {
 		t.Fatalf("accept seq=7: %v", err)
 	}
 	// A brand-new store instance over the same file must see the persisted mark
@@ -241,7 +241,7 @@ func TestFileRevocationStateStoreRoundTrip(t *testing.T) {
 		t.Fatalf("new store2: %v", err)
 	}
 	pol2 := license.RevocationPolicy{StateStore: store2}
-	if _, lerr := license.LoadRevocationListWithPolicy(ring, revV2(t, s, 6, now, now.Add(24*time.Hour), "lic_a"), now, pol2); license.CodeOf(lerr) != license.CodeRevocationStale {
+	if _, lerr := loadLegacyListWithPolicy(ring, revV2(t, s, 6, now, now.Add(24*time.Hour), "lic_a"), now, pol2); license.CodeOf(lerr) != license.CodeRevocationStale {
 		t.Fatalf("older sequence across restart must be stale, got %s", license.CodeOf(lerr))
 	}
 	// Unknown list_id reads as no-state.

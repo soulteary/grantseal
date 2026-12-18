@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/soulteary/grantseal/internal/issuer"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 func writeLintFixture(t *testing.T, cfg issueConfig) string {
@@ -118,7 +118,7 @@ func TestLintFlagsAndIO(t *testing.T) {
 }
 
 func TestIssueReusesPreflightTimeAndGeneratesIDs(t *testing.T) {
-	dir, priv, _ := newTestKeyPair(t, "k1")
+	dir, priv, _ := legacyTestKeyPair(t, "k1")
 	keyID, req, err := loadIssueRequest(writeIssueConfig(t, dir, "k1"), "", "", license.AlgorithmEd25519)
 	if err != nil {
 		t.Fatal(err)

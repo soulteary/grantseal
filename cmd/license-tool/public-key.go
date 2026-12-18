@@ -4,7 +4,7 @@ import (
 	"flag"
 	"io"
 
-	"github.com/soulteary/grantseal/internal/issuer"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
 )
 
 func cmdPublicKey(args []string, stdout, stderr io.Writer) error {

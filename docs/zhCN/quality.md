@@ -4,14 +4,19 @@
 
 相关文档：[README](./README.md) · [架构](./architecture.md) · [性能](./performance.md) · [安全](../../SECURITY.md)
 
-> **说明。** 下方生成区块中的记录环境与覆盖率数字均来自唯一机器可读事实来源
-> [`.github/go-test-report.json`](../../.github/go-test-report.json)，经
-> `ci-recipes grantseal generate-quality-docs` 生成。区块以外的说明性文字由人工维护。
+下方的覆盖率只适用于[测试报告](../../.github/go-test-report.json)中 `environment.commit` 指定的提交。
+查看报告中的 `packages` 可获取完整的实测包列表。CI 运行 `ci-recipes grantseal generate-quality-docs`
+检查生成区块，请勿手动修改。
 
-记录环境（提交、生成时间、Go 版本、OS/架构）与覆盖率数字都取自该 JSON 的
-`environment` 与 `coverage` 字段，由覆盖率工作流重新生成并提交，因此不会与实测运行
-漂移；下方生成区块请勿手工编辑（CI 会运行生成器并在出现 diff 时失败）。测试命令：
-`go test ./cmd/... ./internal/... ./pkg/... -covermode=atomic -coverprofile=coverage.out`。
+[CI](../../.github/workflows/ci.yml) 固定要求总覆盖率至少为 93%，各包至少为 88%。
+PR 的变更代码覆盖率须达到 90%，计算时会额外合入[客户端示例测试](../../examples/client/main_test.go)的覆盖率。
+下表中 `examples/client` 一行是旧模板的占位内容，不能用来判断 v2.0.0 的示例测试情况。
+
+在仓库根目录运行以下命令可复现主体包的覆盖率测试。
+
+```sh
+go test -race -count=1 -covermode=atomic -coverprofile=coverage.out ./cmd/... ./internal/... ./pkg/...
+```
 
 <!-- BEGIN:GENERATED-COVERAGE -->
 <!-- 由 ci-recipes grantseal generate-quality-docs 从 .github/go-test-report.json 生成，请勿手工编辑。 -->
@@ -46,8 +51,9 @@
 
 ## 测试矩阵
 
-测试套件覆盖以下领域。（具体测试名与新增用例在回填时补充。）
-
+- **协议与策略** —— [v2.0.0 默认策略与混合密钥轮换](../../pkg/license/v2_defaults_test.go)、
+  [v3 互操作向量](../../pkg/license/v3_vectors_test.go)和[与 v1.5.0 双向验证](../../scripts/check_v1_interop.py)。
+- **离线迁移** —— [CLI 迁移演练](../../cmd/license-tool/offline_drill_test.go)和[长期离线设备演练](../../pkg/license/long_term_drill_test.go)。
 - **规范化** —— 针对 Unicode、HTML 字符、空值、嵌套对象、数值边界的 golden 向量；逐
   字节稳定性。
 - **信封解析** —— 重复 key、尾随数据、未知字段、混用 Base64 字母表、大小上限。
@@ -59,18 +65,13 @@
 - **版本** —— 预发布/非法字符串、缺 `ProductVersion` 的 fail-closed。
 - **结果门面** —— 切片/map 的防御性复制。
 - **CLI（`cmd/license-tool`）** —— 各子命令参数错误、退出码、stdout/stderr 分离、
-  `-force` 拒绝覆盖、不输出敏感信息。
-
-本次改动新增的测试文件：
-`pkg/license/canonical_golden_test.go`、`pkg/license/coverage_test.go`、
-`pkg/license/fuzz_targets_test.go`、`pkg/license/benchmark_test.go`、
-`pkg/fingerprint/canonical_internal_test.go`、`pkg/fingerprint/benchmark_test.go`、
-`internal/issuer/issuer_more_test.go`、`cmd/license-tool/cli_test.go`。
+  `issue` 未指定 `-force` 时拒绝覆盖已有文件、不输出敏感信息。
 
 ## Fuzz 策略
 
 - Fuzz target（`pkg/license`）：`FuzzParseEnvelope`、`FuzzCanonicalBytes`、
-  `FuzzLoadRevocationList`、`FuzzRollbackStateLoad`、`FuzzV3License` 和 `FuzzV3RevocationList`。
+  `FuzzLoadRevocationList`、`FuzzRollbackStateLoad`、[`FuzzSignaturePolicyJSON`](../../pkg/license/policy_fuzz_test.go)、
+  `FuzzV3License` 和 `FuzzV3RevocationList`。
 - [v3 用例](../../pkg/license/v3_fuzz_test.go) 使用公开固定样本逐一验证各项策略，
   覆盖载荷变动、签名截断及混合签名中任一分量变动。
 - 语料与临时 fuzz 文件**不**提交到仓库。
@@ -106,7 +107,7 @@ job，每个 `-fuzztime=30s`）以确保其可编译、可执行。定时工作�
 | ↑ | | `manager_loadvalidate_internal_test.go` | `LoadAndValidate` 的 size-cap/not-found/委派分支（`TestLoadAndValidateArms`） |
 | `pkg/license/coverage_more_internal_test.go` | `license`（内部） | `errors_internal_test.go` | `Error()`/`Unwrap()`/`Is()`/`CodeOf` 分支（`TestError*`/`TestCodeOfNonLicenseError`） |
 | ↑ | | `model_validate_internal_test.go` | enum `Valid()` 默认分支、`validateStatic` 各分支：身份/枚举/limits/时间语义/设备绑定（`TestEnumValidDefaultArms`/`TestValidate{Static,Identity,Enums,LimitsRange,TimeSemantics}Arms`） |
-| ↑ | | `manager_clock_internal_test.go` | `WithClockSkew`、`clockSkewDefault` env、时钟不可用 fail-closed、`Inspect` 降级/解析、`CachedResult`（`TestWithClockSkewIgnoresNonPositive`/`TestClockSkewDefaultEnv`/`TestValidateFailsClosedOnClockError`/`TestInspect*`/`TestCachedResultClockFailClosedAndStale`） |
+| ↑ | | `manager_clock_internal_test.go` | `WithClockSkew`、`clockSkewDefault` env、时钟不可用 fail-closed、`Inspect` 解析错误及未配置算法停用时间时的时钟回退、`CachedResult`（`TestWithClockSkewIgnoresNonPositive`/`TestClockSkewDefaultEnv`/`TestValidateFailsClosedOnClockError`/`TestInspect*`/`TestCachedResultClockFailClosedAndStale`） |
 | ↑ | | `verifier_internal_test.go` | nil verifier/ring/envelope、坏算法、坏签名长度（`TestVerifyNilAndConfigErrors`/`TestVerifyBadSignatureLength`） |
 | ↑ | | `keyring_policy_internal_test.go` | `CheckKeyPolicy` 的 revoked/disabled/window 分支（`TestCheckKeyPolicyArms`） |
 | ↑ | | `strictjson_internal_test.go`（同上，合并） | `DecodeStrictJSON` 的数组/嵌套对象/非法 key/重复 key 分支（`TestStrictJSONArmsDirect`） |
@@ -115,7 +116,7 @@ job，每个 `-fuzztime=30s`）以确保其可编译、可执行。定时工作�
 
 > 落地建议：每次因功能改动而修改上述某个源码时，把该源码对应的测试从杂物文件里
 > 剪切到新命名文件，逐步清空 `coverage_*` / `arms2_*` / `*_more_*`，最终删除空壳文件。
-> 迁移是纯文件移动（不改测试逻辑），完成后同步更新上方"本次改动新增的测试文件"清单。
+> 迁移时保持测试逻辑不变，并同步更新上表。
 >
 > 注意共享 helper：`coverage_more_internal_test.go` 顶部的 `errClock` / `internalSigner` /
 > `testInternalSigner` / `ringWithInternal` / `basePayloadFor` / `issueInternalEnvelope` /
