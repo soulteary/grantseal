@@ -4,6 +4,27 @@
 
 Related docs: [README](./README.md) · [architecture](./architecture.md) · [quality & coverage](./quality.md) · [security](../../SECURITY.md)
 
+## Grantseal v2 candidate on Apple M5
+
+On 2026-12-18 we measured [commit `8fdd88c`](https://github.com/soulteary/grantseal/commit/8fdd88c1ba6526d3bf01285890d08f0069d14031) on a MacBook Air with a 10-core Apple M5, macOS 26.5.1 ARM64, Go 1.27.5 and GOMAXPROCS=10. [Raw samples](../benchmarks/2026-12-18-darwin-arm64-v2.json) include the exact build revision and fixture hashes. The device label is supplied by the operator.
+
+Each cell is the median of five per-run percentiles in **µs**. Each operation has one warmup and 100 serial samples per run. The benchmark uses public in-memory fixtures at a fixed verification time. It excludes file reads, key generation, signing and device fingerprint collection. The document column includes parsing, signature and canonical checks. Validation adds business checks. The list column includes authentication and a membership lookup. Rejection reuses the verified list. Ed25519 explicitly selects legacy mode. These results describe this host only.
+
+| Suite | Document p50 | Validate p50 | Validate p95 | Validate p99 | Load list p50 | Reject revoked p50 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ed25519 | 46.04 | 44.79 | 53.04 | 78.58 | 31.08 | 43.88 |
+| ML-DSA-44 | 81.04 | 82.08 | 91.75 | 198.38 | 70.71 | 83.21 |
+| ML-DSA-65 | 113.88 | 113.08 | 127.50 | 236.83 | 100.17 | 112.33 |
+| ML-DSA-87 | 164.12 | 164.42 | 176.54 | 276.38 | 151.83 | 164.08 |
+| Hybrid | 137.38 | 137.71 | 148.50 | 263.92 | 124.96 | 137.46 |
+
+```sh
+CGO_ENABLED=0 go build -trimpath -buildvcs=true -o /tmp/grantseal-bench ./cmd/grantseal-bench
+for n in 1 2 3 4 5; do
+  /tmp/grantseal-bench -device 'MacBook Air Apple M5' -samples 100 > "bench-$n.json"
+done
+```
+
 ## Offline verification and migration in v1.5.0 development
 
 A read-only Ed25519 to ML-DSA-65 migration check took a median of **192.0 µs** on

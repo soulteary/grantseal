@@ -4,6 +4,27 @@
 
 相关文档：[README](./README.md) · [架构](./architecture.md) · [质量与覆盖率](./quality.md) · [安全](../../SECURITY.md)
 
+## v2 候选版本在 Apple M5 上的本地实测
+
+2026-12-18 在 MacBook Air 上测试了[提交 `8fdd88c`](https://github.com/soulteary/grantseal/commit/8fdd88c1ba6526d3bf01285890d08f0069d14031)。环境为 10 核 Apple M5、macOS 26.5.1 ARM64、Go 1.27.5、GOMAXPROCS=10。[原始数据](../benchmarks/2026-12-18-darwin-arm64-v2.json)包含构建版本、样本摘要和全部计时。设备名称由操作人员填写。
+
+每项每轮预热一次，串行测量 100 次，表内为五轮各自分位数的中位数，单位均为**微秒**。使用内存中的公开样本和固定验证时刻，计时排除读盘、生成密钥、签发和采集设备指纹。文档验签包括解析、签名和规范编码校验。完整验证还会检查业务条件。列表加载包含验签和一次成员查询。拒绝撤销许可复用已验证的列表。Ed25519 显式设置传统策略。数据仅代表本机。
+
+| 套件 | 文档验签 p50 | 完整验证 p50 | 完整验证 p95 | 完整验证 p99 | 列表加载 p50 | 拒绝撤销许可 p50 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ed25519 | 46.04 | 44.79 | 53.04 | 78.58 | 31.08 | 43.88 |
+| ML-DSA-44 | 81.04 | 82.08 | 91.75 | 198.38 | 70.71 | 83.21 |
+| ML-DSA-65 | 113.88 | 113.08 | 127.50 | 236.83 | 100.17 | 112.33 |
+| ML-DSA-87 | 164.12 | 164.42 | 176.54 | 276.38 | 151.83 | 164.08 |
+| Hybrid | 137.38 | 137.71 | 148.50 | 263.92 | 124.96 | 137.46 |
+
+```sh
+CGO_ENABLED=0 go build -trimpath -buildvcs=true -o /tmp/grantseal-bench ./cmd/grantseal-bench
+for n in 1 2 3 4 5; do
+  /tmp/grantseal-bench -device 'MacBook Air Apple M5' -samples 100 > "bench-$n.json"
+done
+```
+
 ## v1.5.0 开发版的离线校验与迁移验收
 
 从 Ed25519 迁移到 ML-DSA-65 的只读验收耗时中位数，在 Apple M5 上为 **192.0 µs**，
