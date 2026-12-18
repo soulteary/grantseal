@@ -1,31 +1,31 @@
 {
   "schema_version": "1.0",
   "environment": {
-    "commit": "8f1951d79e1ec74f2de2cac2f769f3ef65531a2d",
-    "generated_at": "2026-12-17T16:37:24Z",
+    "commit": "aa6027ad9c43a144fb669ff38adb892570d2956e",
+    "generated_at": "2026-12-18T05:00:23Z",
     "go_version": "go1.27.5",
     "os": "linux",
     "arch": "amd64"
   },
   "tests": {
-    "total": 523,
-    "passed": 522,
+    "total": 542,
+    "passed": 541,
     "failed": 0,
     "skipped": 1
   },
   "coverage": {
-    "covered_statements": 3171,
-    "total_statements": 3298,
-    "percentage": 96.15,
+    "covered_statements": 3474,
+    "total_statements": 3603,
+    "percentage": 96.42,
     "threshold": 93
   },
   "packages": [
     {
       "name": "cmd/license-tool",
       "status": "pass",
-      "tests": 141,
+      "tests": 149,
       "failed": 0,
-      "coverage": 96.03
+      "coverage": 96.5
     },
     {
       "name": "internal/issuer",
@@ -51,9 +51,9 @@
     {
       "name": "pkg/license",
       "status": "pass",
-      "tests": 268,
+      "tests": 279,
       "failed": 0,
-      "coverage": 96.7
+      "coverage": 96.91
     }
   ],
   "failures": null
