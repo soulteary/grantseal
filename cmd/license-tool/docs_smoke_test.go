@@ -19,8 +19,8 @@ func TestDocumentedCommands(t *testing.T) {
 	for _, tc := range []struct {
 		file, section, commands string
 	}{
-		{"README.md", "### Quick start", quick},
-		{"README.md", "### 快速开始", quick},
+		{"README.md", "## Quick start", quick},
+		{"README.zh-CN.md", "## 快速开始", quick},
 		{"docs/enUS/README.md", "## CLI usage", full},
 		{"docs/zhCN/README.md", "## CLI 用法", full},
 		{"docs/enUS/README.md", "docker pull soulteary/grantseal:latest", quick},

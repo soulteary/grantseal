@@ -1,6 +1,6 @@
 # grantseal v2 wire 协议
 
-[English](../enUS/protocol-v2.md) | [中文文档](./protocol-v2.md) —— 返回[项目 README](../../README.md)
+[English](../enUS/protocol-v2.md) | [中文文档](./protocol-v2.md) —— 返回[项目 README](../../README.zh-CN.md)
 
 相关文档：[架构](./architecture.md) · [安全](../../SECURITY.md)
 
