@@ -29,10 +29,9 @@ type ValidationContext struct {
 // supported entry point rather than panicking. `now` is trusted time.
 // `keyID` is the verified envelope key id, recorded into the result.
 func validate(p *Payload, now time.Time, keyID string, ctx ValidationContext, editionFeatures map[Edition][]string) ValidationResult {
+	// Manager.Validate resolves the application default. CheckMigration
+	// deliberately supplies zero, including for maintenance deadlines.
 	skew := ctx.ClockSkew
-	if skew <= 0 {
-		skew = DefaultClockSkew
-	}
 
 	// Pre-expiry gates run in a fixed priority order; the first failing gate
 	// determines the reported code. Keep this order stable: callers depend on

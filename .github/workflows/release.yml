@@ -146,7 +146,7 @@ jobs:
 
       - name: fuzz smoke (all targets)
         run: |
-          for t in FuzzParseEnvelope FuzzCanonicalBytes FuzzLoadRevocationList FuzzRollbackStateLoad FuzzV3License FuzzV3RevocationList; do
+          for t in FuzzParseEnvelope FuzzCanonicalBytes FuzzLoadRevocationList FuzzRollbackStateLoad FuzzV3License FuzzV3RevocationList FuzzSignaturePolicyJSON; do
             go test ./pkg/license -run='^$' -fuzz="$t" -fuzztime=15s
           done
 

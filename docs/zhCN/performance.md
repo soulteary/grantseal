@@ -4,6 +4,83 @@
 
 相关文档：[README](./README.md) · [架构](./architecture.md) · [质量与覆盖率](./quality.md) · [安全](../../SECURITY.md)
 
+## v1.5.0 开发版的离线校验与迁移验收
+
+从 Ed25519 迁移到 ML-DSA-65 的只读验收耗时中位数，在 Apple M5 上为 **192.0 µs**，
+在 AMD EPYC 9V74 上为 **414.5 µs**。迁移到混合签名时分别为 **216.6 µs** 和 **473.1 µs**。
+验收复用了已验证的撤销列表，更新列表时还需计入 `LoadList` 的开销。
+
+2026 年 12 月 18 日，两台主机均使用 Go 1.27.5 运行[离线基准](../../pkg/license/offline_benchmark_test.go)。
+公开基线为 [v1.4.1 (`8f1951d`)](https://github.com/soulteary/grantseal/commit/8f1951d79e1ec74f2de2cac2f769f3ef65531a2d)，开发版为 [`b84e1fe`](https://github.com/soulteary/grantseal/commit/b84e1feb30083b66d43be36d3ffaa30eb03f1569)。两组数据对应这两个版本的 Go 代码。
+后续将迁移验收的时钟容差改为零并补充文档测试后，尚未复测。
+
+- **macOS 26.5.1 ARM64**，Apple M5，GOMAXPROCS 10。[离线基准](../benchmarks/2026-12-18-darwin-arm64-offline.txt)和[交替对比](../benchmarks/2026-12-18-darwin-arm64-paired.txt)的本地基线与开发版提交分别为 `886fc9fc8fe7674f0a8742634a4cd5fefc56a7db` 和 `56e092f24c2cd6c3125028ce9cda77e4320cda52`。
+- **Ubuntu 26.04.1 LTS AMD64**，Linux 7.0.0-1024-azure，AMD EPYC 9V74，GOMAXPROCS 4。[GitHub Actions 实测](https://github.com/soulteary/grantseal/actions/runs/50104442572/job/154484419744)使用上述公开提交，见[原始记录](../benchmarks/2026-12-18-linux-amd64-offline.txt)。
+
+每项运行五轮，各指标独立取中位数。每格按 **ns/op（五轮均值范围）· B/op · allocs/op** 排列。
+
+```bash
+go test ./pkg/license -run '^$' -bench '^Benchmark(Offline|ParseSignaturePolicyJSON)$' -benchmem -benchtime=350ms -count=5
+```
+
+| 套件 | 操作 | macOS ARM64 | Linux AMD64 |
+| --- | --- | ---: | ---: |
+| Ed25519 | `LoadList` | 30781 (30466–32160) · 8115 · 116 | 65590 (65440–65673) · 8110 · 116 |
+| Ed25519 | `Validate` | 44825 (44741–45091) · 27832 · 356 | 93323 (92924–94101) · 27803 · 356 |
+| Ed25519 | `ValidateRequiredList` | 45262 (44827–48682) · 27837 · 356 | 94257 (93775–97467) · 27800 · 356 |
+| ML-DSA-65 | `LoadList` | 101087 (99182–103957) · 58374 · 147 | 230229 (226264–231077) · 58320 · 147 |
+| ML-DSA-65 | `Validate` | 116544 (115693–118434) · 76172 · 389 | 257330 (255476–266467) · 76063 · 388 |
+| ML-DSA-65 | `ValidateRequiredList` | 115563 (115327–118559) · 76161 · 389 | 257584 (256714–258803) · 76059 · 388 |
+| ML-DSA-65 | `CheckMigration` | 191983 (191871–192844) · 166299 · 995 | 414478 (412391–414892) · 166038 · 994 |
+| 混合 | `LoadList` | 126112 (124588–127919) · 58579 · 148 | 281493 (279725–281926) · 58501 · 148 |
+| 混合 | `Validate` | 140989 (140782–141819) · 76379 · 390 | 315742 (311376–320804) · 76238 · 389 |
+| 混合 | `ValidateRequiredList` | 142354 (140967–142840) · 76391 · 390 | 314600 (312329–326942) · 76252 · 389 |
+| 混合 | `CheckMigration` | 216638 (216489–219378) · 166580 · 997 | 473082 (471469–474530) · 166230 · 995 |
+| JSON | `ParseSignaturePolicyJSON` | 2433 (2417–2480) · 4024 · 62 | 5706 (5633–6223) · 4020 · 62 |
+
+[历史 v2 样本](../../pkg/license/testdata/v3/ed25519.json)的规范化载荷长 545 字节，不绑定设备。
+测试将时钟固定在 `2026-12-18T00:00:00Z`，计时前使用新密钥按原条款重签。
+`LoadList` 验证独立密钥签发的撤销列表，列表只包含一个无关 ID，指定列表标识为 `bench`、最低序号为 4。
+`Validate` 不查撤销列表。`ValidateRequiredList` 复用已加载列表，每次复核标识、序号、有效期并查询撤销状态。
+`CheckMigration` 验证新旧许可、比对条款，并按目标策略和撤销列表检查新许可。
+这些计时均不含密钥生成、签名、文件读写及防重放状态持久化。两台主机的运行环境和负载不同，
+请用实际规模的列表在目标设备上复测。
+
+### 默认 v2 路径与 CLI 体积对比
+
+`BenchmarkValidateMemory` 使用独立的 v2 载荷。每台主机各做五组配对测试，逐组交换先后顺序。
+
+| 平台 | 提交 | CLI 字节数 | ns/op | 范围 (ns/op) | B/op | allocs/op |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| macOS ARM64 | `886fc9f` | 3606098 | 37343 | 36807–38305 | 17997 | 234 |
+| macOS ARM64 | `56e092f` | 3640082 | 37296 | 37222–38072 | 18045 | 234 |
+| Linux AMD64 | `8f1951d` | 3702944 | 79322 | 79182–80392 | 18074 | 237 |
+| Linux AMD64 | `b84e1fe` | 3739808 | 79454 | 77746–80687 | 18093 | 235 |
+
+默认路径的耗时中位数在 macOS 上下降 0.13%，在 Linux 上增加 0.17%。
+两台主机上各自的基线与开发版测量区间均有重叠，无法据此认定速度变化。
+去掉调试信息后，CLI 在 macOS 上增加 33,984 字节（+0.94%），在 Linux 上增加 36,864 字节（+1.00%）。
+
+复测时将两份源码分别解压到干净目录下的 `before` 和 `after`，在上级目录用 Bash 执行以下命令。
+Linux 实测的 `go build` 额外指定了 `-buildvcs=false`。
+
+```bash
+set -e
+for build in before after
+do
+  (cd "$build" && go test -c -o ../"$build".test ./pkg/license &&
+    go build -trimpath -ldflags='-s -w -X main.version=dev' -o ../"$build".cli ./cmd/license-tool)
+  wc -c < "$build.cli"
+done
+for order in "before after" "after before" "before after" "after before" "before after"
+do
+  for build in $order
+  do
+    "./$build.test" -test.run '^$' -test.bench '^BenchmarkValidateMemory$' -test.benchmem -test.benchtime=350ms
+  done
+done
+```
+
 ## 后量子签名实测 · Linux AMD64
 
 2026 年 12 月 17 日，[GitHub Actions 实测](https://github.com/soulteary/grantseal/actions/runs/50092741259)

@@ -4,6 +4,91 @@
 
 Related docs: [README](./README.md) · [architecture](./architecture.md) · [quality & coverage](./quality.md) · [security](../../SECURITY.md)
 
+## Offline verification and migration in v1.5.0 development
+
+A read-only Ed25519 to ML-DSA-65 migration check took a median of **192.0 µs** on
+Apple M5 and **414.5 µs** on AMD EPYC 9V74. For Ed25519 to hybrid the figures were
+**216.6 µs** and **473.1 µs** respectively. Each check reused a verified list.
+Budget separately for `LoadList` when updating revocations.
+
+Both hosts ran the [offline benchmarks](../../pkg/license/offline_benchmark_test.go)
+on 2026-12-18 with Go 1.27.5. The public baseline is [v1.4.1 (`8f1951d`)](https://github.com/soulteary/grantseal/commit/8f1951d79e1ec74f2de2cac2f769f3ef65531a2d) and the development
+revision is [`b84e1fe`](https://github.com/soulteary/grantseal/commit/b84e1feb30083b66d43be36d3ffaa30eb03f1569). Both series represent the Go sources at those revisions.
+The subsequent change to zero clock skew during migration checks and the additional
+documentation tests fall outside these measurements.
+
+- **macOS 26.5.1 ARM64**, Apple M5, GOMAXPROCS 10. The [offline runs](../benchmarks/2026-12-18-darwin-arm64-offline.txt) and [paired runs](../benchmarks/2026-12-18-darwin-arm64-paired.txt) used local baseline `886fc9fc8fe7674f0a8742634a4cd5fefc56a7db` and development commit `56e092f24c2cd6c3125028ce9cda77e4320cda52`.
+- **Ubuntu 26.04.1 LTS AMD64**, Linux 7.0.0-1024-azure, AMD EPYC 9V74, GOMAXPROCS 4. The [GitHub Actions job](https://github.com/soulteary/grantseal/actions/runs/50104442572/job/154484419744) used the public commits above. See the [raw results](../benchmarks/2026-12-18-linux-amd64-offline.txt).
+
+Each metric is the median of five runs. Cells show **ns/op (range of run means) · B/op · allocs/op**.
+
+```bash
+go test ./pkg/license -run '^$' -bench '^Benchmark(Offline|ParseSignaturePolicyJSON)$' -benchmem -benchtime=350ms -count=5
+```
+
+| Suite | Operation | macOS ARM64 | Linux AMD64 |
+| --- | --- | ---: | ---: |
+| Ed25519 | `LoadList` | 30781 (30466–32160) · 8115 · 116 | 65590 (65440–65673) · 8110 · 116 |
+| Ed25519 | `Validate` | 44825 (44741–45091) · 27832 · 356 | 93323 (92924–94101) · 27803 · 356 |
+| Ed25519 | `ValidateRequiredList` | 45262 (44827–48682) · 27837 · 356 | 94257 (93775–97467) · 27800 · 356 |
+| ML-DSA-65 | `LoadList` | 101087 (99182–103957) · 58374 · 147 | 230229 (226264–231077) · 58320 · 147 |
+| ML-DSA-65 | `Validate` | 116544 (115693–118434) · 76172 · 389 | 257330 (255476–266467) · 76063 · 388 |
+| ML-DSA-65 | `ValidateRequiredList` | 115563 (115327–118559) · 76161 · 389 | 257584 (256714–258803) · 76059 · 388 |
+| ML-DSA-65 | `CheckMigration` | 191983 (191871–192844) · 166299 · 995 | 414478 (412391–414892) · 166038 · 994 |
+| Hybrid | `LoadList` | 126112 (124588–127919) · 58579 · 148 | 281493 (279725–281926) · 58501 · 148 |
+| Hybrid | `Validate` | 140989 (140782–141819) · 76379 · 390 | 315742 (311376–320804) · 76238 · 389 |
+| Hybrid | `ValidateRequiredList` | 142354 (140967–142840) · 76391 · 390 | 314600 (312329–326942) · 76252 · 389 |
+| Hybrid | `CheckMigration` | 216638 (216489–219378) · 166580 · 997 | 473082 (471469–474530) · 166230 · 995 |
+| JSON | `ParseSignaturePolicyJSON` | 2433 (2417–2480) · 4024 · 62 | 5706 (5633–6223) · 4020 · 62 |
+
+The [historical v2 license](../../pkg/license/testdata/v3/ed25519.json) has 545 bytes of
+canonical claims and no device binding. The test fixes the clock at `2026-12-18T00:00:00Z`
+and reissues the same terms under fresh keys before timing. `LoadList` verifies a
+separately signed list with one unrelated ID, list ID `bench` and sequence floor 4.
+`Validate` omits revocation. `ValidateRequiredList` rechecks the preloaded list's
+identity, sequence, freshness and membership. `CheckMigration` verifies both
+licenses, compares terms and checks the replacement against the target policy and
+list. The timings exclude key generation, signing, file I/O and persistent replay state.
+The hosts differ in configuration and load. Repeat on target devices with realistic lists.
+
+### Default v2 path and CLI size
+
+`BenchmarkValidateMemory` uses a separate v2 payload. Each host ran five pairs,
+alternating which build ran first.
+
+| Platform | Commit | CLI bytes | ns/op | Range (ns/op) | B/op | allocs/op |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| macOS ARM64 | `886fc9f` | 3606098 | 37343 | 36807–38305 | 17997 | 234 |
+| macOS ARM64 | `56e092f` | 3640082 | 37296 | 37222–38072 | 18045 | 234 |
+| Linux AMD64 | `8f1951d` | 3702944 | 79322 | 79182–80392 | 18074 | 237 |
+| Linux AMD64 | `b84e1fe` | 3739808 | 79454 | 77746–80687 | 18093 | 235 |
+
+Median latency changed by −0.13% on macOS and +0.17% on Linux. The baseline and
+development ranges overlap on each host, so these results do not establish a speed
+change. The stripped CLI grew by 33,984 bytes (+0.94%) on macOS and 36,864 bytes
+(+1.00%) on Linux.
+
+To repeat the comparison, extract the source trees into `before` and `after` in a
+fresh directory and run the Bash commands below there. The Linux run also passed
+`-buildvcs=false` to `go build`.
+
+```bash
+set -e
+for build in before after
+do
+  (cd "$build" && go test -c -o ../"$build".test ./pkg/license &&
+    go build -trimpath -ldflags='-s -w -X main.version=dev' -o ../"$build".cli ./cmd/license-tool)
+  wc -c < "$build.cli"
+done
+for order in "before after" "after before" "before after" "after before" "before after"
+do
+  for build in $order
+  do
+    "./$build.test" -test.run '^$' -test.bench '^BenchmarkValidateMemory$' -test.benchmem -test.benchtime=350ms
+  done
+done
+```
+
 ## Post-quantum benchmarks on Linux AMD64
 
 On 2026-12-17 a [GitHub Actions runner](https://github.com/soulteary/grantseal/actions/runs/50092741259)

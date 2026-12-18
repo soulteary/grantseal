@@ -12,6 +12,7 @@ grantseal 是使用 Go 1.27.5 **纯标准库**实现的离线软件授权库与 
 **签名策略。** 默认使用 Ed25519 v2。v1.4.0 增加显式选择的实验性 ML-DSA 与混合签名。
 新部署见[后量子签名实操](post-quantum.md)，存量部署见[兼容矩阵](compatibility.md)、
 [密钥管理](key-management.md)和[迁移指南](migration.md)。请先更新客户端，再下发 v3 文件。
+可信策略文件、强制撤销列表及设备验收见 [v1.5.0 离线部署指南](offline-policy.md)。
 
 ## 架构
 
@@ -342,8 +343,9 @@ func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
 - **`LICENSE_LIMIT_REQUIRED`** —— 严格额度检查（`RequireLimit` / `CheckLimitStrict`）
   查询了许可未声明的额度 key。*触发：* key 拼写错误或遗漏。*UX：* fail-closed，避免
   未声明额度被静默视为无限制。
-- **`LICENSE_REVOCATION_STALE`** —— 已正确签名的撤销列表其 sequence 低于本地高水位
-  状态（旧列表被重放）。*触发：* 重放旧撤销列表。*UX：* 保留更新的已知状态，拒绝旧
+- **`LICENSE_REVOCATION_REQUIRED`** —— 缺少满足要求的 schema 2 签名列表，请加载当前有效列表。
+- **`LICENSE_REVOCATION_LIST_MISMATCH`** —— 已验签列表的标识与要求不同，请检查更新包。
+- **`LICENSE_REVOCATION_STALE`** —— 已签名列表的序号低于配置下限或本地已记录的最高序号。*触发：* 重放旧撤销列表。*UX：* 保留更新的已知状态，拒绝旧
   列表。
 - **`LICENSE_REVOCATION_FROM_FUTURE`** —— 撤销列表的 `issued_at` 超出容忍时钟偏移
   地处于未来。*触发：* 时钟错误或伪造的未来列表。*UX：* 拒绝该列表。

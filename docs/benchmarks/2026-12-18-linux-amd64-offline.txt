@@ -1,0 +1,143 @@
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+Linux 7.0.0-1024-azure x86_64 GNU/Linux
+go version go1.27.5 linux/amd64
+before 8f1951d79e1ec74f2de2cac2f769f3ef65531a2d
+3702944 before.cli
+after b84e1feb30083b66d43be36d3ffaa30eb03f1569
+3739808 after.cli
+goos: linux
+goarch: amd64
+pkg: github.com/soulteary/grantseal/pkg/license
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkOffline/ed25519/LoadList-4   	    6073	     65603 ns/op	    8108 B/op	     116 allocs/op
+BenchmarkOffline/ed25519/LoadList-4   	    6184	     65590 ns/op	    8110 B/op	     116 allocs/op
+BenchmarkOffline/ed25519/LoadList-4   	    6206	     65440 ns/op	    8111 B/op	     116 allocs/op
+BenchmarkOffline/ed25519/LoadList-4   	    6362	     65673 ns/op	    8106 B/op	     116 allocs/op
+BenchmarkOffline/ed25519/LoadList-4   	    6409	     65465 ns/op	    8111 B/op	     116 allocs/op
+BenchmarkOffline/ed25519/Validate-4   	    4047	     93407 ns/op	   27808 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/Validate-4   	    4317	     93025 ns/op	   27803 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/Validate-4   	    4543	     92924 ns/op	   27798 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/Validate-4   	    4365	     93323 ns/op	   27795 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/Validate-4   	    4302	     94101 ns/op	   27805 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/ValidateRequiredList-4         	    4630	     93775 ns/op	   27800 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/ValidateRequiredList-4         	    4135	     94257 ns/op	   27796 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/ValidateRequiredList-4         	    4509	     95531 ns/op	   27798 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/ValidateRequiredList-4         	    4498	     97467 ns/op	   27804 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/ValidateRequiredList-4         	    4335	     94125 ns/op	   27803 B/op	     356 allocs/op
+BenchmarkOffline/ml-dsa-65/LoadList-4                   	    1755	    231077 ns/op	   58308 B/op	     147 allocs/op
+BenchmarkOffline/ml-dsa-65/LoadList-4                   	    1767	    230607 ns/op	   58311 B/op	     147 allocs/op
+BenchmarkOffline/ml-dsa-65/LoadList-4                   	    1743	    230229 ns/op	   58320 B/op	     147 allocs/op
+BenchmarkOffline/ml-dsa-65/LoadList-4                   	    1786	    228735 ns/op	   58322 B/op	     147 allocs/op
+BenchmarkOffline/ml-dsa-65/LoadList-4                   	    1830	    226264 ns/op	   58324 B/op	     147 allocs/op
+BenchmarkOffline/ml-dsa-65/Validate-4                   	    1588	    257330 ns/op	   76073 B/op	     388 allocs/op
+BenchmarkOffline/ml-dsa-65/Validate-4                   	    1596	    255853 ns/op	   76058 B/op	     388 allocs/op
+BenchmarkOffline/ml-dsa-65/Validate-4                   	    1610	    259649 ns/op	   76063 B/op	     388 allocs/op
+BenchmarkOffline/ml-dsa-65/Validate-4                   	    1594	    266467 ns/op	   76068 B/op	     388 allocs/op
+BenchmarkOffline/ml-dsa-65/Validate-4                   	    1609	    255476 ns/op	   76054 B/op	     388 allocs/op
+BenchmarkOffline/ml-dsa-65/ValidateRequiredList-4       	    1623	    257164 ns/op	   76040 B/op	     388 allocs/op
+BenchmarkOffline/ml-dsa-65/ValidateRequiredList-4       	    1555	    257584 ns/op	   76069 B/op	     388 allocs/op
+BenchmarkOffline/ml-dsa-65/ValidateRequiredList-4       	    1632	    256714 ns/op	   76059 B/op	     388 allocs/op
+BenchmarkOffline/ml-dsa-65/ValidateRequiredList-4       	    1633	    258803 ns/op	   76091 B/op	     388 allocs/op
+BenchmarkOffline/ml-dsa-65/ValidateRequiredList-4       	    1614	    258057 ns/op	   76058 B/op	     388 allocs/op
+BenchmarkOffline/ml-dsa-65/CheckMigration-4             	     993	    414478 ns/op	  166029 B/op	     994 allocs/op
+BenchmarkOffline/ml-dsa-65/CheckMigration-4             	    1006	    414878 ns/op	  166044 B/op	     994 allocs/op
+BenchmarkOffline/ml-dsa-65/CheckMigration-4             	     973	    412391 ns/op	  166040 B/op	     994 allocs/op
+BenchmarkOffline/ml-dsa-65/CheckMigration-4             	    1018	    412782 ns/op	  165996 B/op	     994 allocs/op
+BenchmarkOffline/ml-dsa-65/CheckMigration-4             	    1008	    414892 ns/op	  166038 B/op	     994 allocs/op
+BenchmarkOffline/hybrid/LoadList-4                      	    1434	    281926 ns/op	   58513 B/op	     148 allocs/op
+BenchmarkOffline/hybrid/LoadList-4                      	    1472	    279725 ns/op	   58484 B/op	     148 allocs/op
+BenchmarkOffline/hybrid/LoadList-4                      	    1448	    281699 ns/op	   58505 B/op	     148 allocs/op
+BenchmarkOffline/hybrid/LoadList-4                      	    1422	    281014 ns/op	   58500 B/op	     148 allocs/op
+BenchmarkOffline/hybrid/LoadList-4                      	    1436	    281493 ns/op	   58501 B/op	     148 allocs/op
+BenchmarkOffline/hybrid/Validate-4                      	    1272	    314320 ns/op	   76241 B/op	     389 allocs/op
+BenchmarkOffline/hybrid/Validate-4                      	    1275	    315742 ns/op	   76238 B/op	     389 allocs/op
+BenchmarkOffline/hybrid/Validate-4                      	    1330	    311376 ns/op	   76211 B/op	     389 allocs/op
+BenchmarkOffline/hybrid/Validate-4                      	    1318	    316330 ns/op	   76223 B/op	     389 allocs/op
+BenchmarkOffline/hybrid/Validate-4                      	    1294	    320804 ns/op	   76239 B/op	     389 allocs/op
+BenchmarkOffline/hybrid/ValidateRequiredList-4          	    1275	    314600 ns/op	   76252 B/op	     389 allocs/op
+BenchmarkOffline/hybrid/ValidateRequiredList-4          	    1290	    312329 ns/op	   76262 B/op	     389 allocs/op
+BenchmarkOffline/hybrid/ValidateRequiredList-4          	    1220	    326942 ns/op	   76262 B/op	     389 allocs/op
+BenchmarkOffline/hybrid/ValidateRequiredList-4          	    1339	    312639 ns/op	   76219 B/op	     389 allocs/op
+BenchmarkOffline/hybrid/ValidateRequiredList-4          	    1326	    316146 ns/op	   76222 B/op	     389 allocs/op
+BenchmarkOffline/hybrid/CheckMigration-4                	     848	    471469 ns/op	  166247 B/op	     995 allocs/op
+BenchmarkOffline/hybrid/CheckMigration-4                	     864	    474530 ns/op	  166244 B/op	     995 allocs/op
+BenchmarkOffline/hybrid/CheckMigration-4                	     856	    474133 ns/op	  166222 B/op	     995 allocs/op
+BenchmarkOffline/hybrid/CheckMigration-4                	     873	    471700 ns/op	  166194 B/op	     995 allocs/op
+BenchmarkOffline/hybrid/CheckMigration-4                	     901	    473082 ns/op	  166230 B/op	     995 allocs/op
+BenchmarkParseSignaturePolicyJSON-4                     	   74769	      5706 ns/op	    4019 B/op	      62 allocs/op
+BenchmarkParseSignaturePolicyJSON-4                     	   75068	      5633 ns/op	    4020 B/op	      62 allocs/op
+BenchmarkParseSignaturePolicyJSON-4                     	   66704	      6223 ns/op	    4020 B/op	      62 allocs/op
+BenchmarkParseSignaturePolicyJSON-4                     	   72934	      5698 ns/op	    4020 B/op	      62 allocs/op
+BenchmarkParseSignaturePolicyJSON-4                     	   73225	      5766 ns/op	    4020 B/op	      62 allocs/op
+PASS
+ok  	github.com/soulteary/grantseal/pkg/license	24.730s
+pair before
+goos: linux
+goarch: amd64
+pkg: github.com/soulteary/grantseal/pkg/license
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkValidateMemory-4   	    4819	     80392 ns/op	   18244 B/op	     239 allocs/op
+PASS
+pair after
+goos: linux
+goarch: amd64
+pkg: github.com/soulteary/grantseal/pkg/license
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkValidateMemory-4   	    4744	     77746 ns/op	   18093 B/op	     235 allocs/op
+PASS
+pair after
+goos: linux
+goarch: amd64
+pkg: github.com/soulteary/grantseal/pkg/license
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkValidateMemory-4   	    4735	     79454 ns/op	   18086 B/op	     235 allocs/op
+PASS
+pair before
+goos: linux
+goarch: amd64
+pkg: github.com/soulteary/grantseal/pkg/license
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkValidateMemory-4   	    4528	     79240 ns/op	   18074 B/op	     237 allocs/op
+PASS
+pair before
+goos: linux
+goarch: amd64
+pkg: github.com/soulteary/grantseal/pkg/license
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkValidateMemory-4   	    4674	     79512 ns/op	   18043 B/op	     235 allocs/op
+PASS
+pair after
+goos: linux
+goarch: amd64
+pkg: github.com/soulteary/grantseal/pkg/license
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkValidateMemory-4   	    4747	     80030 ns/op	   18154 B/op	     237 allocs/op
+PASS
+pair after
+goos: linux
+goarch: amd64
+pkg: github.com/soulteary/grantseal/pkg/license
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkValidateMemory-4   	    4711	     80687 ns/op	   18148 B/op	     237 allocs/op
+PASS
+pair before
+goos: linux
+goarch: amd64
+pkg: github.com/soulteary/grantseal/pkg/license
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkValidateMemory-4   	    4831	     79322 ns/op	   18090 B/op	     237 allocs/op
+PASS
+pair before
+goos: linux
+goarch: amd64
+pkg: github.com/soulteary/grantseal/pkg/license
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkValidateMemory-4   	    4639	     79182 ns/op	   18048 B/op	     235 allocs/op
+PASS
+pair after
+goos: linux
+goarch: amd64
+pkg: github.com/soulteary/grantseal/pkg/license
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkValidateMemory-4   	    4843	     77962 ns/op	   18090 B/op	     235 allocs/op
+PASS

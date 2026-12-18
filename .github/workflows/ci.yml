@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -53,10 +53,23 @@ jobs:
         run: go build ./...
 
       - name: go test
-        # -race is only run on Linux to keep the matrix fast; correctness
-        # coverage on macOS/Windows runs without the race detector.
-        if: runner.os != 'Linux'
+        # The separate coverage job already runs the suite with -race on Linux AMD64.
+        if: matrix.os != 'ubuntu-latest'
         run: go test ./...
+
+      - name: Exercise the offline CLI using only public fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          go version
+          tool="$RUNNER_TEMP/license-tool"
+          python=python3
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            tool="$tool.exe"
+            python=python
+          fi
+          go build -o "$tool" ./cmd/license-tool
+          "$python" -B scripts/check_offline_device.py --tool "$tool" --vectors pkg/license/testdata/v3
 
       # Use the Homebrew OpenSSL binary on the macOS runner, never the
       # system LibreSSL. An unsupported implementation fails the job.
@@ -337,6 +350,7 @@ jobs:
           - FuzzRollbackStateLoad
           - FuzzV3License
           - FuzzV3RevocationList
+          - FuzzSignaturePolicyJSON
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

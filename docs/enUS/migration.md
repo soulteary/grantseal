@@ -25,6 +25,14 @@ On the trusted issuer, obtain a **current, independently approved** business rec
 
 This example assumes a disposable test issuer with `old.lic`, trusted `old-public.key` for `k1`, approved `ledger.json` and `current.rev` signed by `k1`. It uses product `app`, version `1.4.0` and the existing business device ID `opaque:acme:device-1`. For a separate list key pass both `-revocation-key-id` and `-revocation-pubkey` to each migration. Generate the target key once per rotation. The dry run itself needs no target private key.
 
+The test list `orders` at sequence 3 revokes only `other-id`. Carry the full set forward to sequence 4.
+This example shares one disposable test key between license and list issuance. In production use separate signers and `-revocation-keyring`.
+The last three commands check the device, initialize its state once and demonstrate routine verification.
+Keep the private keys and ledger on the issuer. Run this rehearsal in a disposable checkout.
+In production give `orders.state` and `orders.state.lock` a protected local directory separate from the incoming
+`next.rev`. After initialization pass `-revocation-state` on every verification. On a provisioned device,
+add `-revocation-state orders.state` to `migrate-check` for a read-only comparison.
+
 ```bash
 go run ./cmd/license-tool keygen -algorithm hybrid -key-id next -out-dir ./_keys
 go run ./cmd/license-tool migrate -license old.lic -source-key-id k1 -pubkey old-public.key \
@@ -34,13 +42,35 @@ go run ./cmd/license-tool migrate -license old.lic -source-key-id k1 -pubkey old
   -key ./_keys/next-private.key -out new.lic -json
 go run ./cmd/license-tool diff -policy legacy-compatible -old old.lic -new new.lic \
   -pubkey old-public.key -new-pubkey ./_keys/next-public.key -json
-go run ./cmd/license-tool verify -policy require-hybrid -license new.lic -key-id next \
-  -pubkey ./_keys/next-public.key -product app -version 1.4.0 -device opaque:acme:device-1 -json
+go run ./cmd/license-tool revoke-list -algorithm hybrid -key-id next -key ./_keys/next-private.key \
+  -list-id orders -sequence 4 -ttl 24h -ids other-id -out next.rev
+go run ./cmd/license-tool migrate-check -old old.lic -new new.lic -policy-file examples/hybrid-policy.json \
+  -pubkey k1=old-public.key -pubkey next=./_keys/next-public.key \
+  -revocation next.rev -revocation-list-id orders -min-revocation-sequence 4 \
+  -product app -version 1.4.0 -device opaque:acme:device-1 -json
+go run ./cmd/license-tool verify -license new.lic -policy-file examples/hybrid-policy.json \
+  -pubkey next=./_keys/next-public.key -revocation next.rev -revocation-list-id orders \
+  -min-revocation-sequence 4 -init-revocation-state orders.state \
+  -product app -version 1.4.0 -device opaque:acme:device-1 -json
+go run ./cmd/license-tool verify -license new.lic -policy-file examples/hybrid-policy.json \
+  -pubkey next=./_keys/next-public.key -revocation next.rev -revocation-list-id orders \
+  -min-revocation-sequence 4 -revocation-state orders.state \
+  -product app -version 1.4.0 -device opaque:acme:device-1 -json
 ```
 
 A dry run verifies signatures, product, approval, revocation, time and output size without accessing the target signing key or writing a license. It cannot validate the target key or filesystem. Check the outcome before signing. A missing approval, mismatched digests, revoked ID, future activation, expiration **including grace**, invalid list or incompatible source blocks migration. The output path must be new. `renew` is a separate same-suite subscription operation.
 
-Review the diff, then verify against the **actual** device, product and build. The final example checks the new artifact in isolation. Before activation publish a current list under the target policy and verify with `-revocation` and the approved list key. Migration preserves the original `issued_at`, so explicitly assess whether the target public key's issuance window covers it. If it cannot, pause for issuer review.
+## Device acceptance
+
+`migrate-check` requires explicitly bound old and new key IDs. Use `-keyring` to include issuance windows and revocation flags.
+The target policy defaults to `require-post-quantum` and also accepts `require-hybrid`. The v2 document supplies historical evidence only.
+If Ed25519 has a configured retirement time, check the migration before that cutoff. The new key's issuance window must cover the original `issued_at`.
+
+Only `key_id` may change. Both signatures must verify. The replacement and current list must pass the target policy.
+Use the real device, product and running version. Acceptance rejects future activation, expiry and grace.
+`status=ready` reports success without private keys, full claims or device fingerprints.
+This unsigned report grants no rights. The check leaves the cache and persistent rollback state unchanged.
+Run `Validate` or `verify` for actual use and maintain [the list and local state](offline-policy.md).
 
 ## Move an offline fleet
 

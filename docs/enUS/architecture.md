@@ -85,7 +85,7 @@ sorting, HTML escaping, number fidelity, or null handling fails the test.
 1. `Manager.LoadAndValidate` reads a file of at most 64 KiB, obtains trusted time and requires an expected product by default.
 2. Parse the envelope strictly. Check the protocol, purpose and suite against trusted policy and key metadata. Reject disabled or revoked keys.
 3. Verify the signature and check the payload, key ID, issuance window, canonical encoding and business schema.
-4. Check field constraints, issuance time, revocation, product, activation, version and device. Evaluate expiry and grace.
+4. If [required](offline-policy.md), check the signed revocation provider, list ID, minimum sequence and current validity window. Check field constraints, issuance time, revocation, product, activation, version and device. Evaluate expiry and grace.
 5. For eligible trials and subscriptions, check and persist rollback state if configured. Return a read-only result.
 
 If the anti-rollback state file is corrupt, the policy is fail-closed by

@@ -1,0 +1,12 @@
+886fc9f CLI bytes 3606098
+56e092f CLI bytes 3640082
+886fc9f BenchmarkValidateMemory-10    	   10488	     36807 ns/op	   18046 B/op	     236 allocs/op
+56e092f BenchmarkValidateMemory-10    	   10000	     38072 ns/op	   18090 B/op	     236 allocs/op
+56e092f BenchmarkValidateMemory-10    	   10000	     37296 ns/op	   18046 B/op	     234 allocs/op
+886fc9f BenchmarkValidateMemory-10    	   10000	     37606 ns/op	   17995 B/op	     234 allocs/op
+886fc9f BenchmarkValidateMemory-10    	   10000	     37343 ns/op	   17993 B/op	     234 allocs/op
+56e092f BenchmarkValidateMemory-10    	   10000	     37230 ns/op	   18038 B/op	     234 allocs/op
+56e092f BenchmarkValidateMemory-10    	   10000	     37864 ns/op	   18045 B/op	     234 allocs/op
+886fc9f BenchmarkValidateMemory-10    	   10000	     37170 ns/op	   17997 B/op	     234 allocs/op
+886fc9f BenchmarkValidateMemory-10    	   10000	     38305 ns/op	   18069 B/op	     238 allocs/op
+56e092f BenchmarkValidateMemory-10    	   10000	     37222 ns/op	   18043 B/op	     234 allocs/op

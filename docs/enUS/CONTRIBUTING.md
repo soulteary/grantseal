@@ -32,6 +32,17 @@ The Go command replays the v3 seeds. The cross-check covers ten public fixtures 
 eight fresh CLI documents. The last command tests the release and tap helpers offline.
 The Python and OpenSSL checks add no Go runtime dependencies.
 
+## Check a target device
+
+Build and run from the repository root, or use a trusted native binary with `-policy-file` support on the target. The device check needs Python 3.8+, the script and five public JSON fixtures. Keep all private keys off the device.
+
+```bash
+go build -o ./license-tool ./cmd/license-tool
+python3 -B scripts/check_offline_device.py --tool ./license-tool --vectors pkg/license/testdata/v3
+```
+
+The script runs 16 `inspect` checks covering all five suites, policy rejection and altered signatures. It tests each hybrid component separately. Expect `status=passed` and exit 0. It leaves the system clock alone and does not evaluate expiry, binding, revocation or speed. Run `verify` with the actual license on the target during commissioning.
+
 ## Release recovery and Homebrew
 
 These instructions apply to tags containing [the new workflow](../../.github/workflows/release.yml).

@@ -107,6 +107,18 @@ a key has been compromised. Grantseal claims no certification.
 See [post-quantum signatures](docs/enUS/post-quantum.md),
 [key management](docs/enUS/key-management.md) and [migration](docs/enUS/migration.md).
 
+[Offline policy](docs/enUS/offline-policy.md) is trusted external configuration. Protect
+its origin, clock, sequence floor and updates independently. A required list
+expires even for perpetual licenses. Replace it before the deadline. Storing
+a fixed minimum alone cannot detect a replay above that minimum. To remember
+later lists, initialize a local CLI checkpoint once, then pass `-revocation-state`
+on every verification. Preserve its signed list and permanent lock file. A signature
+does not prevent restoring a previously valid disk image. Protect the directory,
+updates and sequence floor accordingly. The CLI lock coordinates cooperating local
+commands only. Go file stores still require a single writer process. Treat
+`migrate-check` output as unsigned diagnostic information and always authorize
+with fresh validation.
+
 ## Key lifecycle
 
 - **Generate** keys with `license-tool keygen` on a trusted issuer machine.

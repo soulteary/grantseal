@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/soulteary/grantseal/pkg/license"
@@ -33,22 +35,55 @@ func algorithmFlag(fs *flag.FlagSet) *license.Algorithm {
 	return &algorithm
 }
 
-func policyFlag(fs *flag.FlagSet, defaultMode license.PolicyMode) *string {
-	name := string(defaultMode)
-	selected := false
-	fs.Func("policy", "signature policy: legacy-only, legacy-compatible, require-post-quantum or require-hybrid (default "+name+")", func(value string) error {
-		if selected {
-			return usageErrorf("duplicate -policy")
-		}
-		selected = true
-		name = value
-		return nil
-	})
-	return &name
+type policySelection struct {
+	name string
+	path string
 }
 
-func parsePolicy(name string) (license.SignaturePolicy, error) {
-	policy, err := license.ParsePolicy(name)
+// A policy file is a complete trusted selection. Never overlay a preset or
+// fall back to the command default if the file cannot be loaded.
+func policyFlag(fs *flag.FlagSet, defaultMode license.PolicyMode) *policySelection {
+	selection := policySelection{name: string(defaultMode)}
+	selected := false
+	fs.Func("policy", "signature policy: legacy-only, legacy-compatible, require-post-quantum or require-hybrid (default "+selection.name+")", func(value string) error {
+		if selected {
+			return usageErrorf("choose only one -policy or -policy-file")
+		}
+		selected = true
+		selection.name = value
+		return nil
+	})
+	fs.Func("policy-file", "path to a trusted signature policy JSON file (exclusive with -policy)", func(value string) error {
+		if selected {
+			return usageErrorf("choose only one -policy or -policy-file")
+		}
+		if strings.TrimSpace(value) == "" {
+			return usageErrorf("empty -policy-file")
+		}
+		selected = true
+		selection.path = value
+		return nil
+	})
+	return &selection
+}
+
+func parsePolicy(selection policySelection) (license.SignaturePolicy, error) {
+	if selection.path != "" {
+		data, err := readFileBounded(selection.path, "policy", license.MaxSignaturePolicySize)
+		if err != nil {
+			var pathErr *os.PathError
+			if errors.As(err, &pathErr) {
+				return license.SignaturePolicy{}, err
+			}
+			return license.SignaturePolicy{}, &usageError{msg: "invalid -policy-file", err: license.ErrSignaturePolicy}
+		}
+		policy, err := license.ParseSignaturePolicyJSON(data)
+		if err != nil {
+			return license.SignaturePolicy{}, &usageError{msg: "invalid -policy-file", err: err}
+		}
+		return policy, nil
+	}
+	policy, err := license.ParsePolicy(selection.name)
 	if err != nil {
 		return policy, &usageError{msg: "invalid -policy", err: err}
 	}

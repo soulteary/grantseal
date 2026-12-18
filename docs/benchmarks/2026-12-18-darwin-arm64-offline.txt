@@ -1,0 +1,66 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/soulteary/grantseal/pkg/license
+cpu: Apple M5
+BenchmarkOffline/ed25519/LoadList-10    	   11932	     32160 ns/op	    8114 B/op	     116 allocs/op
+BenchmarkOffline/ed25519/LoadList-10    	   13509	     30991 ns/op	    8116 B/op	     116 allocs/op
+BenchmarkOffline/ed25519/LoadList-10    	   13771	     30466 ns/op	    8116 B/op	     116 allocs/op
+BenchmarkOffline/ed25519/LoadList-10    	   13598	     30781 ns/op	    8113 B/op	     116 allocs/op
+BenchmarkOffline/ed25519/LoadList-10    	   13761	     30492 ns/op	    8115 B/op	     116 allocs/op
+BenchmarkOffline/ed25519/Validate-10    	    9380	     45022 ns/op	   27837 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/Validate-10    	    9620	     44825 ns/op	   27831 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/Validate-10    	    9607	     45091 ns/op	   27833 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/Validate-10    	    9612	     44778 ns/op	   27826 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/Validate-10    	    9573	     44741 ns/op	   27832 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/ValidateRequiredList-10         	    9588	     44871 ns/op	   27830 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/ValidateRequiredList-10         	    9314	     45262 ns/op	   27839 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/ValidateRequiredList-10         	    9627	     44827 ns/op	   27832 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/ValidateRequiredList-10         	    9445	     45927 ns/op	   27837 B/op	     356 allocs/op
+BenchmarkOffline/ed25519/ValidateRequiredList-10         	    8794	     48682 ns/op	   27837 B/op	     356 allocs/op
+BenchmarkOffline/ml-dsa-65/LoadList-10                   	    3811	    103957 ns/op	   58375 B/op	     147 allocs/op
+BenchmarkOffline/ml-dsa-65/LoadList-10                   	    4185	    102321 ns/op	   58378 B/op	     147 allocs/op
+BenchmarkOffline/ml-dsa-65/LoadList-10                   	    4222	     99699 ns/op	   58373 B/op	     147 allocs/op
+BenchmarkOffline/ml-dsa-65/LoadList-10                   	    4224	    101087 ns/op	   58374 B/op	     147 allocs/op
+BenchmarkOffline/ml-dsa-65/LoadList-10                   	    4249	     99182 ns/op	   58366 B/op	     147 allocs/op
+BenchmarkOffline/ml-dsa-65/Validate-10                   	    3544	    116601 ns/op	   76168 B/op	     389 allocs/op
+BenchmarkOffline/ml-dsa-65/Validate-10                   	    3650	    115693 ns/op	   76172 B/op	     389 allocs/op
+BenchmarkOffline/ml-dsa-65/Validate-10                   	    3636	    118434 ns/op	   76160 B/op	     389 allocs/op
+BenchmarkOffline/ml-dsa-65/Validate-10                   	    3608	    116544 ns/op	   76189 B/op	     389 allocs/op
+BenchmarkOffline/ml-dsa-65/Validate-10                   	    3610	    116188 ns/op	   76183 B/op	     389 allocs/op
+BenchmarkOffline/ml-dsa-65/ValidateRequiredList-10       	    3567	    118559 ns/op	   76157 B/op	     388 allocs/op
+BenchmarkOffline/ml-dsa-65/ValidateRequiredList-10       	    3632	    115614 ns/op	   76169 B/op	     389 allocs/op
+BenchmarkOffline/ml-dsa-65/ValidateRequiredList-10       	    3638	    115445 ns/op	   76169 B/op	     389 allocs/op
+BenchmarkOffline/ml-dsa-65/ValidateRequiredList-10       	    3633	    115563 ns/op	   76161 B/op	     389 allocs/op
+BenchmarkOffline/ml-dsa-65/ValidateRequiredList-10       	    3621	    115327 ns/op	   76153 B/op	     388 allocs/op
+BenchmarkOffline/ml-dsa-65/CheckMigration-10             	    2175	    192322 ns/op	  166259 B/op	     995 allocs/op
+BenchmarkOffline/ml-dsa-65/CheckMigration-10             	    2186	    191983 ns/op	  166309 B/op	     995 allocs/op
+BenchmarkOffline/ml-dsa-65/CheckMigration-10             	    2191	    192844 ns/op	  166298 B/op	     995 allocs/op
+BenchmarkOffline/ml-dsa-65/CheckMigration-10             	    2125	    191871 ns/op	  166337 B/op	     995 allocs/op
+BenchmarkOffline/ml-dsa-65/CheckMigration-10             	    2175	    191888 ns/op	  166299 B/op	     995 allocs/op
+BenchmarkOffline/hybrid/LoadList-10                      	    3321	    127919 ns/op	   58581 B/op	     148 allocs/op
+BenchmarkOffline/hybrid/LoadList-10                      	    3303	    127824 ns/op	   58588 B/op	     148 allocs/op
+BenchmarkOffline/hybrid/LoadList-10                      	    3370	    126112 ns/op	   58579 B/op	     148 allocs/op
+BenchmarkOffline/hybrid/LoadList-10                      	    3370	    125608 ns/op	   58572 B/op	     148 allocs/op
+BenchmarkOffline/hybrid/LoadList-10                      	    3366	    124588 ns/op	   58575 B/op	     148 allocs/op
+BenchmarkOffline/hybrid/Validate-10                      	    2913	    141311 ns/op	   76398 B/op	     390 allocs/op
+BenchmarkOffline/hybrid/Validate-10                      	    2970	    140989 ns/op	   76361 B/op	     390 allocs/op
+BenchmarkOffline/hybrid/Validate-10                      	    2962	    140782 ns/op	   76394 B/op	     390 allocs/op
+BenchmarkOffline/hybrid/Validate-10                      	    2988	    140989 ns/op	   76372 B/op	     390 allocs/op
+BenchmarkOffline/hybrid/Validate-10                      	    2989	    141819 ns/op	   76379 B/op	     390 allocs/op
+BenchmarkOffline/hybrid/ValidateRequiredList-10          	    2978	    142354 ns/op	   76391 B/op	     390 allocs/op
+BenchmarkOffline/hybrid/ValidateRequiredList-10          	    2991	    142441 ns/op	   76418 B/op	     390 allocs/op
+BenchmarkOffline/hybrid/ValidateRequiredList-10          	    2955	    140967 ns/op	   76381 B/op	     390 allocs/op
+BenchmarkOffline/hybrid/ValidateRequiredList-10          	    3004	    141538 ns/op	   76380 B/op	     390 allocs/op
+BenchmarkOffline/hybrid/ValidateRequiredList-10          	    2982	    142840 ns/op	   76392 B/op	     390 allocs/op
+BenchmarkOffline/hybrid/CheckMigration-10                	    1940	    216532 ns/op	  166596 B/op	     997 allocs/op
+BenchmarkOffline/hybrid/CheckMigration-10                	    1946	    216638 ns/op	  166580 B/op	     997 allocs/op
+BenchmarkOffline/hybrid/CheckMigration-10                	    1941	    216489 ns/op	  166549 B/op	     996 allocs/op
+BenchmarkOffline/hybrid/CheckMigration-10                	    1939	    216673 ns/op	  166596 B/op	     997 allocs/op
+BenchmarkOffline/hybrid/CheckMigration-10                	    1881	    219378 ns/op	  166569 B/op	     997 allocs/op
+BenchmarkParseSignaturePolicyJSON-10                     	  172771	      2419 ns/op	    4023 B/op	      62 allocs/op
+BenchmarkParseSignaturePolicyJSON-10                     	  173440	      2433 ns/op	    4024 B/op	      62 allocs/op
+BenchmarkParseSignaturePolicyJSON-10                     	  171513	      2417 ns/op	    4024 B/op	      62 allocs/op
+BenchmarkParseSignaturePolicyJSON-10                     	  172184	      2480 ns/op	    4024 B/op	      62 allocs/op
+BenchmarkParseSignaturePolicyJSON-10                     	  169494	      2447 ns/op	    4024 B/op	      62 allocs/op
+PASS
+ok  	github.com/soulteary/grantseal/pkg/license	27.449s

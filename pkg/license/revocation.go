@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -57,6 +58,29 @@ type signedRevocation struct {
 	set       map[string]struct{}
 	algorithm Algorithm
 	legacyV1  bool
+	info      RevocationInfo
+}
+
+// RevocationInfo describes one authenticated schema-2 list, including the
+// suite that signed it. The sequence is scoped to ListID.
+type RevocationInfo struct {
+	ListID    string    `json:"list_id"`
+	Sequence  uint64    `json:"sequence"`
+	KeyID     string    `json:"key_id"`
+	Algorithm Algorithm `json:"algorithm"`
+	IssuedAt  time.Time `json:"issued_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// VerifiedRevocationInfo returns a snapshot of the signed metadata from a
+// successful schema-2 load. It returns false for legacy v1 and custom providers.
+// This accessor does not recheck freshness or update replay state.
+func VerifiedRevocationInfo(provider RevocationProvider) (RevocationInfo, bool) {
+	s, ok := provider.(*signedRevocation)
+	if !ok || s == nil || s.legacyV1 {
+		return RevocationInfo{}, false
+	}
+	return s.info, true
 }
 
 // IsRevoked reports whether licenseID is present in the verified list.
@@ -145,6 +169,41 @@ type RevocationPolicy struct {
 	// resolve to the strict default true) from "explicitly false"; the exported
 	// RequireFresh field mirrors the resolved value.
 	relaxFresh bool
+
+	// Distinguish omitted list restrictions from explicitly invalid ones.
+	listPinned  bool
+	listID      string
+	minSequence uint64
+}
+
+// WithList returns a policy requiring an exact signed list ID and an inclusive
+// minimum sequence. Supply both from trusted client configuration. Empty IDs,
+// surrounding whitespace and a zero minimum cause the loader to reject the
+// list. Legacy v1 lists lack these fields and are always rejected in this mode.
+// With freshness enabled (the default), such a list must be current in
+// [issued_at, expires_at) without clock skew before advancing replay state.
+// Use StateStore as well to remember later sequences across updates.
+func (p RevocationPolicy) WithList(listID string, minSequence uint64) RevocationPolicy {
+	p.listPinned = true
+	p.listID = listID
+	p.minSequence = minSequence
+	return p
+}
+
+func (p RevocationPolicy) checkList(listID string, sequence uint64) error {
+	if !p.listPinned {
+		return nil
+	}
+	if p.listID == "" || strings.TrimSpace(p.listID) != p.listID || p.minSequence == 0 {
+		return newError(CodeMalformed, "invalid revocation list policy", nil)
+	}
+	if p.listID != listID {
+		return newError(CodeRevocationListMismatch, "unexpected revocation list ID", nil)
+	}
+	if sequence < p.minSequence {
+		return newError(CodeRevocationStale, "revocation sequence below required minimum", nil)
+	}
+	return nil
 }
 
 func (p RevocationPolicy) skew() time.Duration {
@@ -293,7 +352,7 @@ func LoadRevocationList(ring *KeyRing, data []byte, now time.Time) (RevocationPr
 }
 
 // LoadRevocationListWithPolicy verifies a revocation envelope and applies the
-// given policy (freshness, anti-replay state, v1 opt-in). On success it returns
+// given policy (list restrictions, freshness, replay, v1 opt-in). On success it returns
 // a RevocationProvider whose membership set is the verified list, and (when a
 // StateStore is configured) advances the local high-water mark.
 //
@@ -306,14 +365,17 @@ func LoadRevocationList(ring *KeyRing, data []byte, now time.Time) (RevocationPr
 //   - Structural v2 invariants (validateRevocationV2Static, enforced
 //     unconditionally regardless of freshness): non-empty list_id, sequence > 0,
 //     non-zero issued_at, non-nil expires_at, expires_at after issued_at.
+//   - WithList requires the configured list ID and a sequence at or above
+//     the configured floor, even on first installation. Its freshness
+//     window is strictly [issued_at, expires_at), without skew.
 //   - When freshness is required (default; relaxable via WithoutFreshness):
 //     issued_at <= now + skew (not from the future); now <= expires_at + skew
 //     (not expired); and, when MaxAge > 0, issued_at >= now - MaxAge.
 //   - With a StateStore: sequence >= stored high-water; a reused sequence must
 //     carry the same payload digest; on success the high-water mark is advanced.
 //
-// Order of checks: verify -> validateRevocationV2Static -> (when required)
-// freshness -> replay.
+// List identity and sequence are checked after signature and structural
+// validation, before freshness checks and any replay state update.
 func LoadRevocationListWithPolicy(ring *KeyRing, data []byte, now time.Time, pol RevocationPolicy) (RevocationProvider, error) {
 	return LoadRevocationListWithSignaturePolicy(ring, data, now, pol, SignaturePolicy{Mode: LegacyOnly})
 }
@@ -385,8 +447,8 @@ func LoadRevocationListWithSignaturePolicy(ring *KeyRing, data []byte, now time.
 	// Legacy v1: only proceed when explicitly opted in. v1 carries no
 	// freshness/replay metadata, so freshness and anti-replay are skipped.
 	if rl.SchemaVersion == 1 {
-		if !pol.AllowLegacyV1 || policy.MinProtocolVersion > 0 {
-			return nil, newError(CodeUnsupportedSchema, "legacy v1 revocation list rejected (enable RevocationPolicy.AllowLegacyV1 to accept)", nil)
+		if !pol.AllowLegacyV1 || pol.listPinned || policy.MinProtocolVersion > 0 {
+			return nil, newError(CodeUnsupportedSchema, "legacy v1 revocation list rejected by policy", nil)
 		}
 		return buildProvider(rl, AlgorithmEd25519)
 	}
@@ -406,6 +468,9 @@ func acceptList(rl *RevocationList, canonical []byte, now time.Time, pol Revocat
 	// structurally malformed list is never trusted even when replaying an
 	// archived distribution offline.
 	if err := validateRevocationV2Static(rl); err != nil {
+		return nil, err
+	}
+	if err := pol.checkList(rl.ListID, rl.Sequence); err != nil {
 		return nil, err
 	}
 	if pol.requireFresh() {
@@ -515,12 +580,18 @@ func checkRevocationFreshness(rl *RevocationList, now time.Time, pol RevocationP
 		// called on an unchecked list.
 		return newError(CodeMalformed, "v2 revocation list requires expires_at", nil)
 	}
-	skew := pol.skew()
-	if rl.IssuedAt.After(now.Add(skew)) {
-		return newError(CodeRevocationFromFuture, "revocation list issued in the future", nil)
-	}
-	if now.After(rl.ExpiresAt.Add(skew)) {
-		return newError(CodeRevocationExpired, "revocation list has expired", nil)
+	if pol.listPinned {
+		if err := checkRequiredWindow(rl.IssuedAt, *rl.ExpiresAt, now); err != nil {
+			return err
+		}
+	} else {
+		skew := pol.skew()
+		if rl.IssuedAt.After(now.Add(skew)) {
+			return newError(CodeRevocationFromFuture, "revocation list issued in the future", nil)
+		}
+		if now.After(rl.ExpiresAt.Add(skew)) {
+			return newError(CodeRevocationExpired, "revocation list has expired", nil)
+		}
 	}
 	if pol.MaxAge > 0 && rl.IssuedAt.Before(now.Add(-pol.MaxAge)) {
 		return newError(CodeRevocationExpired, "revocation list older than MaxAge", nil)
@@ -560,7 +631,15 @@ func buildProvider(rl *RevocationList, alg Algorithm) (RevocationProvider, error
 			set[id] = struct{}{}
 		}
 	}
-	return &signedRevocation{set: set, algorithm: alg, legacyV1: rl.SchemaVersion == 1}, nil
+	s := &signedRevocation{set: set, algorithm: alg, legacyV1: rl.SchemaVersion == 1}
+	if !s.legacyV1 {
+		// The static schema-2 check requires a non-nil expiry.
+		s.info = RevocationInfo{
+			ListID: rl.ListID, Sequence: rl.Sequence, KeyID: rl.KeyID,
+			Algorithm: alg, IssuedAt: rl.IssuedAt, ExpiresAt: *rl.ExpiresAt,
+		}
+	}
+	return s, nil
 }
 
 // StaticRevocation is a simple in-memory RevocationProvider for tests/embedding.
