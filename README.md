@@ -186,7 +186,7 @@ and OpenSSL to verify fixed vectors and fresh CLI output. The Go CLI also
 verifies v3 files signed by OpenSSL. The Go client and issuer need neither
 test tool at runtime.
 
-- **Coverage** — CI requires 93% overall and 88% per package. The [coverage report](./docs/enUS/quality.md) derives from the [committed snapshot](./.github/go-test-report.json). Check the candidate's CI run for its own results.
+- **Coverage** — For `cmd`, `internal` and `pkg`, CI requires 93% overall and 88% per package. PRs also require 90% coverage on changed code. The [coverage report](./docs/enUS/quality.md) derives from the [committed snapshot](./.github/go-test-report.json). Check the candidate's CI run for its own results.
 - **Performance** — On Apple M5 with Go 1.27.5, the median of five in-memory validation p50s was 113.08 µs for ML-DSA-65 and 44.79 µs for Ed25519. See the [measurements and commands](./docs/enUS/performance.md).
 
 Verification has distinct cost/side-effect profiles depending on the path:
@@ -203,7 +203,7 @@ Verification has distinct cost/side-effect profiles depending on the path:
 
 `license-tool` supports both issuance and public-key verification. Build the v2 candidate from this checkout with
 `go build -o ./license-tool ./cmd/license-tool`. The following distribution
-channels install published versions. Check `license-tool version` before choosing defaults.
+channels install published versions. Check `license-tool version` for the installed release. A plain source build reports `dev`. Use `license-tool algorithms -json` to inspect this candidate's defaults.
 
 **Download a release binary** — grab the archive for your OS/arch from the
 [releases page](https://github.com/soulteary/grantseal/releases), extract, and
@@ -418,7 +418,7 @@ v3 测试覆盖各套件下授权与撤销列表的验证策略。macOS 上的[�
 使用 Python 和 OpenSSL 验证固定样本及 CLI 现场签发的文件，Go CLI 也会验证 OpenSSL 签发的 v3 文件。
 签发端和客户端在运行时均无须安装这两个测试工具。
 
-- **覆盖率** — CI 要求总覆盖率至少 93%，各包至少 88%。[覆盖率报告](./docs/zhCN/quality.md)根据[仓库内的快照](./.github/go-test-report.json)生成。候选提交的实测值以对应的 CI 运行为准。
+- **覆盖率** — CI 对 `cmd`、`internal` 和 `pkg` 要求总覆盖率至少 93%，各包至少 88%。PR 还要求变更代码覆盖率至少 90%。[覆盖率报告](./docs/zhCN/quality.md)根据[仓库内的快照](./.github/go-test-report.json)生成。候选提交的实测值以对应的 CI 运行为准。
 - **性能** — 在 Apple M5、Go 1.27.5 上，五轮内存验证的 p50 中位数为 ML-DSA-65 113.08 µs、Ed25519 44.79 µs。详见[实测数据和复现命令](./docs/zhCN/performance.md)。
 
 验证在不同路径上有各异的开销与副作用：
@@ -434,7 +434,7 @@ v3 测试覆盖各套件下授权与撤销列表的验证策略。macOS 上的[�
 
 `license-tool` 同时支持签发与公钥验证。构建 v2 候选版本请在本分支运行
 `go build -o ./license-tool ./cmd/license-tool`。以下渠道提供已发布版本，使用前请运行
-`license-tool version` 确认版本对应的默认策略。
+`license-tool version` 确认发行版本。直接从源码构建时版本显示为 `dev`，请用 `license-tool algorithms -json` 查看候选版的默认策略。
 
 **下载发布二进制** —— 从[发布页](https://github.com/soulteary/grantseal/releases)下载对应
 OS/架构的压缩包，解压后运行 `license-tool`。

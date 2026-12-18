@@ -166,42 +166,15 @@ func evaluateExpiry(p *Payload, now time.Time, skew time.Duration) (status Statu
 	return status, graceUntil, CodeOK
 }
 
-// checkVersion validates the running product version against the constraint.
+// checkVersion requires a nonempty product version whenever a constraint is
+// present. Each active comparison parses both operands as semantic versions.
+// A maintenance date alone does not trigger a comparison.
 //
-// MaintenanceUntil models a "maintenance window" (common in perpetual/lifetime
-// licensing): the customer may run any covered version released while their
-// maintenance was active, but versions released after maintenance lapses are
-// not covered. Because we cannot carry per-release dates offline, the boundary
-// between "old, covered" and "new, uncovered" builds is expressed as an
-// explicit version ceiling, CoveredMaxVersion:
-//   - While now is within the maintenance window, the ceiling is not applied.
-//   - Once now is past MaintenanceUntil, a running version greater than
-//     CoveredMaxVersion is treated as an uncovered newer release and rejected,
-//     while versions <= CoveredMaxVersion keep working forever.
-//
-// Backward compatibility (licenses without CoveredMaxVersion): fall back to the
-// legacy approximation that used MinVersion as the maintained baseline — once
-// maintenance lapses, a running version strictly greater than MinVersion is
-// rejected while versions <= MinVersion keep working. If MinVersion is also
-// empty, the maintenance gate is skipped entirely so old licenses are never
-// falsely rejected.
-//
-// Fail-closed semantics:
-//   - If the license declares any version constraint (MinVersion, MaxVersion,
-//     MaintenanceUntil, or CoveredMaxVersion) but the caller supplies no running
-//     version, the license is rejected (CodeVersionUnsupported): we cannot prove
-//     the running build is covered, so we refuse rather than pass silently.
-//   - If a running version is supplied but cannot be strictly parsed, it is
-//     rejected: ambiguous input is never treated as satisfying the constraint.
-//   - Constraint-side version strings (MinVersion, MaxVersion, CoveredMaxVersion)
-//     are issuer-controlled; if any engaged constraint fails to parse, the
-//     license is likewise rejected rather than compared approximately.
-//   - When the license declares no version constraint at all, this gate is a
-//     no-op and returns CodeOK regardless of the running version.
-//
-// Limitations of this offline approximation:
-//   - It cannot distinguish two versions released on different dates that share
-//     the same version string; the version ceiling is the sole covered bound.
+// MinVersion and MaxVersion always apply when set. After MaintenanceUntil
+// plus clock skew, CoveredMaxVersion adds a ceiling. Older licenses may
+// omit it, in which case MinVersion also becomes the ceiling. Without either
+// field there is no extra maintenance limit. Offline verification cannot
+// infer a build's release date from its version.
 func checkVersion(p *Payload, version string, now time.Time, skew time.Duration) Code {
 	vc := p.VersionConstraint
 	hasConstraint := vc.MinVersion != "" || vc.MaxVersion != "" ||

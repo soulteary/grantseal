@@ -4,8 +4,8 @@
 # context, so this file only needs to COPY the pre-built `license-tool` into a
 # minimal distroless runtime. No Go toolchain / compilation happens here.
 #
-# SECURITY: this image never contains private keys. Private keys stay on the
-# host and are mounted at runtime (e.g. `-v $PWD/keys:/keys:ro`).
+# Keep signing keys off the image. Mount the required private key read-only
+# for signing. For verification mount only the public key and input files.
 
 # Pinned by digest. Tag: gcr.io/distroless/static-debian13:nonroot
 # This Debian 13 based static image legitimately ships tzdata (full zoneinfo

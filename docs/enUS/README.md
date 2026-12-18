@@ -44,10 +44,10 @@ Runnable examples and multi-scenario issue/verify configs live in
 | Field                | Notes                                                      |
 | -------------------- | ---------------------------------------------------------- |
 | `schema_version`     | Only `2` is accepted; unknown versions rejected.           |
-| `license_id`         | Unique, crypto-random when issued.                         |
-| `serial_number`      | Human-friendly grouped serial.                             |
+| `license_id` | Generated randomly when omitted. If supplied by the issuer, keep it unique for revocation. |
+| `serial_number` | Generated in five groups of four characters when omitted. |
 | `product_id`         | Required. Must match the expected product by default.             |
-| `customer_id/name`   | Customer identity.                                         |
+| `customer_id`, `customer_name` | Customer identifier and optional name. |
 | `edition`            | `trial`/`basic`/`professional`/`enterprise` (whitelist).   |
 | `license_type`       | `trial`/`subscription`/`lifetime` (whitelist). `trial` and `subscription` **require** `expires_at`; `lifetime` **must not** carry `expires_at` and never expires. |
 | `issued_at`          | RFC3339 UTC. Must not be later than `expires_at`; `not_before` must not precede it. |
@@ -57,7 +57,7 @@ Runnable examples and multi-scenario issue/verify configs live in
 | `features`           | Unioned with edition defaults.                             |
 | `limits`             | Range-validated non-negative integers.                     |
 | `device_binding`     | `none`/`single`/`multi` + device fingerprint list.         |
-| `version_constraint` | `min/max_version` + `maintenance_until` + `covered_max_version`. While `maintenance_until` is active all in-range versions are covered. After it lapses, only versions `<= covered_max_version` remain covered; newer builds are rejected as `LICENSE_VERSION_UNSUPPORTED`. Licenses without `covered_max_version` fall back to the legacy behavior (versions strictly newer than `min_version`, the maintained baseline, are not covered; if `min_version` is also empty the gate is skipped). **Fail-closed:** if the license declares any version constraint but the caller supplies no running version — or a running version that cannot be parsed — validation is rejected with `LICENSE_VERSION_UNSUPPORTED`. Callers must pass `ProductVersion` whenever a version constraint may be present. |
+| `version_constraint` | Supply `ProductVersion` whenever a constraint is present. An active comparison uses three-part semantic versions and rejects an unparseable operand. See [issue config](#issue-config) for the maintenance rules. |
 | `metadata`           | Free-form string map.                                      |
 | `key_id`             | Must match the signing key and envelope.                   |
 
@@ -107,10 +107,12 @@ scenario-specific variants. Fields:
 - **`device_binding`** — `{"mode": "none"|"single"|"multi", "device_ids": [...]}`.
   `single`/`multi` bind to the listed fingerprints; a non-matching device yields
   `LICENSE_DEVICE_MISMATCH`.
-- **`version_constraint`** — `{"min_version", "max_version",
-  "maintenance_until", "covered_max_version"}`. While `maintenance_until` is
-  active all in-range versions are covered; afterward only
-  `<= covered_max_version` remain covered (else `LICENSE_VERSION_UNSUPPORTED`).
+- **`version_constraint`** — `min_version` and `max_version` are inclusive.
+  After `maintenance_until` plus clock tolerance, also apply `covered_max_version`.
+  Without that ceiling, the verifier uses `min_version` as the legacy ceiling.
+  With neither field there is no additional maintenance limit. A maintenance
+  date alone cannot determine which builds were released before that date.
+  Run `lint` and check its warnings before issuance.
 - **`metadata`** — Free-form `string → string` map for issuer bookkeeping (e.g.
   `order_id`, `region`); not interpreted by the verifier.
 
@@ -380,14 +382,9 @@ share the same wire value.
   whitelist. *Trigger:* hand-edited or corrupt config. *UX:* reject as invalid.
 - **`LICENSE_INVALID_LIMITS`** — A `limits` value is out of range (e.g.
   negative). *Trigger:* malformed issue config. *UX:* reject as invalid.
-- **`LICENSE_REVOKED`** — The license ID appears in a signed revocation list.
-  *Trigger:* issuer revoked this specific license. *UX:* "license revoked",
-  direct the user to support/renewal.
-- **`LICENSE_NOT_YET_VALID`** — Current time is before `not_before`. *Trigger:*
-  future activation date or a rolled-back clock. *UX:* show the activation date;
-  suggest checking the system clock.
-- **`LICENSE_EXPIRED`** — Past `expires_at` (and grace period, if any).
-  *Trigger:* trial/subscription lapsed. *UX:* prompt to renew; show expiry date.
+- **`LICENSE_REVOKED`** — The configured revocation provider reports this license ID as revoked. Deny access and reconcile with the issuer.
+- **`LICENSE_NOT_YET_VALID`** — `issued_at` or `not_before` is too far in the future. Check the clock, issuance time and activation date.
+- **`LICENSE_EXPIRED`** — The trial or subscription has expired, accounting for applicable clock tolerance and grace. Migration requires active terms without either allowance.
 - **`LICENSE_CLOCK_ROLLBACK`** — Trusted time is unavailable or a configured clock rollback store detected a backward jump beyond tolerance. Refuse access and check the time source.
 - **`LICENSE_DEVICE_MISMATCH`** — The running device fingerprint is not bound.
   *Trigger:* license moved to another machine. *UX:* show a device request code
@@ -402,10 +399,7 @@ share the same wire value.
 - **`LICENSE_NON_CANONICAL_PAYLOAD`** — A signed payload's carried bytes are not
   the canonical encoding of the payload. *Trigger:* re-encoded/tampered bytes.
   *UX:* reject as invalid even if the signature would verify.
-- **`LICENSE_VERSION_UNSUPPORTED`** — The running version is out of the covered
-  range, or no/unparseable version was supplied while a constraint exists.
-  *Trigger:* upgrade beyond the maintenance/covered window. *UX:* prompt to
-  purchase an upgrade or run a covered version.
+- **`LICENSE_VERSION_UNSUPPORTED`** — A required version is missing, an active comparison cannot parse a version, or the running version is outside the covered range. Check the product build and maintenance ceiling.
 - **`LICENSE_FEATURE_UNAVAILABLE`** — A required feature is not granted (returned
   by `RequireFeature`, whether the feature is absent, insufficient, or the result
   is not valid). *Trigger:* gating a feature not in the license. *UX:*

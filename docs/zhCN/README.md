@@ -36,7 +36,8 @@ Go 限制 Grantseal 目录树之外的代码直接导入这些内部包。SDK �
 ## 数据模型（`pkg/license.Payload`）
 
 - `schema_version`：仅接受 `2`，未知版本直接拒绝。
-- `license_id` / `serial_number`：签发时用 `crypto/rand` 生成。
+- `license_id` / `serial_number` 在省略时由签发端随机生成，默认序列号分为五组，每组四个字符。自行指定许可标识时须保证唯一，避免影响撤销。
+- `customer_id` / `customer_name` 表示客户标识和可选的客户名称。
 - `product_id`：必填，默认必须与调用方提供的产品标识匹配。
 - `edition`：`trial`/`basic`/`professional`/`enterprise`（白名单）。
 - `license_type`：`trial`/`subscription`/`lifetime`（白名单）。`trial` 与 `subscription` **必须**带 `expires_at`；`lifetime` **不得**带 `expires_at` 且永不过期。
@@ -45,7 +46,7 @@ Go 限制 Grantseal 目录树之外的代码直接导入这些内部包。SDK �
 - `features`：与 edition 默认功能取并集。
 - `limits`：非负、带范围校验的整型。
 - `device_binding`：`none`/`single`/`multi` + 设备指纹列表。
-- `version_constraint`：`min/max_version` + `maintenance_until` + `covered_max_version`。`maintenance_until` 未过期时，范围内所有版本均被覆盖；过期后，仅 `<= covered_max_version` 的版本仍被覆盖，更高版本判为 `LICENSE_VERSION_UNSUPPORTED`。未携带 `covered_max_version` 的旧许可回退到旧行为（严格高于 `min_version`（维护基线）的版本不被覆盖；若 `min_version` 也为空则跳过该门）。**fail-closed：** 若许可声明了任意版本约束，但调用方未传入运行版本（或传入无法解析的版本），验证直接拒绝并返回 `LICENSE_VERSION_UNSUPPORTED`。因此只要许可可能携带版本约束，调用方就必须传入 `ProductVersion`。
+- `version_constraint` 指定版本约束。存在任何约束时都要提供 `ProductVersion`。实际比较时按三段式语义版本解析，解析失败即拒绝。维护期规则见[签发配置](#签发配置)。
 - `metadata`：自由字符串映射。
 - `key_id`：必须与签名密钥、信封一致。
 
@@ -89,9 +90,7 @@ Go 限制 Grantseal 目录树之外的代码直接导入这些内部包。SDK �
   **无限制**。
 - **`device_binding`** —— `{"mode": "none"|"single"|"multi", "device_ids": [...]}`。
   `single`/`multi` 绑定到列出的指纹；设备不匹配返回 `LICENSE_DEVICE_MISMATCH`。
-- **`version_constraint`** —— `{"min_version", "max_version", "maintenance_until",
-  "covered_max_version"}`。`maintenance_until` 未过期时范围内所有版本均被覆盖；
-  过期后仅 `<= covered_max_version` 仍被覆盖（否则 `LICENSE_VERSION_UNSUPPORTED`）。
+- **`version_constraint`** —— `min_version` 和 `max_version` 均含边界。超过 `maintenance_until` 和容忍偏移后，还会应用 `covered_max_version` 上限。若未设置该上限，沿用旧规则，以 `min_version` 为维护上限。两者都没有时不增加维护上限。单独设置维护截止日期无法确定哪些版本在此前发布。请在签发前运行 `lint` 并检查警告。
 - **`metadata`** —— 自由的 `string → string` 映射，供签发方记账（如 `order_id`、
   `region`），验证器不做解释。
 
@@ -324,12 +323,9 @@ func authorize(trustedPublicKey string, seatsInUse int64) error {
   手改或损坏的配置。*UX：* 判为无效。
 - **`LICENSE_INVALID_LIMITS`** —— 某个 `limits` 值越界（如为负）。*触发：* 签发配置
   非法。*UX：* 判为无效。
-- **`LICENSE_REVOKED`** —— 许可 ID 出现在签名撤销列表中。*触发：* 签发方撤销了该
-  许可。*UX：* 提示"许可已被撤销"，引导联系支持/续期。
-- **`LICENSE_NOT_YET_VALID`** —— 当前时间早于 `not_before`。*触发：* 激活时间在
-  未来，或时钟被回拨。*UX：* 展示激活时间，提示检查系统时钟。
-- **`LICENSE_EXPIRED`** —— 已过 `expires_at`（含宽限期，如有）。*触发：* 试用/订阅
-  到期。*UX：* 引导续期并展示到期日。
+- **`LICENSE_REVOKED`** —— 已配置的撤销提供方报告该许可标识已被撤销。请拒绝访问并联系签发方核对。
+- **`LICENSE_NOT_YET_VALID`** —— `issued_at` 或 `not_before` 超出允许的未来时间范围。请核对时钟、签发时间和生效时间。
+- **`LICENSE_EXPIRED`** —— 考虑适用的时钟偏移和宽限期后，试用或订阅许可仍已到期。迁移要求授权处于有效期内，不适用这两项宽限。
 - **`LICENSE_CLOCK_ROLLBACK`** —— 无法取得可信时间，或已配置的防回拨存储检测到超过容忍范围的时钟回拨。拒绝访问并检查时间源。
 - **`LICENSE_DEVICE_MISMATCH`** —— 当前设备指纹未被绑定。*触发：* 许可被迁移到另一
   台机器。*UX：* 展示设备申请码，请用户重新绑定。
@@ -340,9 +336,7 @@ func authorize(trustedPublicKey string, seatsInUse int64) error {
   否则可能放行为其他产品签发的许可。
 - **`LICENSE_NON_CANONICAL_PAYLOAD`** —— 已签名 payload 携带的字节不是该 payload 的
   规范化编码。*触发：* 被重新编码/篡改的字节。*UX：* 即便签名可验证也判为无效。
-- **`LICENSE_VERSION_UNSUPPORTED`** —— 运行版本超出覆盖范围，或存在版本约束却未
-  传入/无法解析运行版本。*触发：* 升级超出维护/覆盖窗口。*UX：* 提示购买升级或
-  运行受覆盖的版本。
+- **`LICENSE_VERSION_UNSUPPORTED`** —— 缺少必需的运行版本、实际比较时无法解析版本，或运行版本超出覆盖范围。请核对产品版本和维护上限。
 - **`LICENSE_FEATURE_UNAVAILABLE`** —— 所需功能未授予（由 `RequireFeature` 返回，
   无论功能缺失、不足还是结果无效）。*触发：* 门禁了许可未包含的功能。*UX：* 针对该
   功能进行升级/增购提示。

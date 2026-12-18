@@ -164,7 +164,8 @@ type DeviceBinding struct {
 }
 
 // VersionConstraint restricts which product versions the license covers.
-// Versions are opaque dotted strings compared component-wise (see version.go).
+// Comparisons use three-part semantic versions. A leading v is optional, and
+// build metadata has no effect on precedence.
 type VersionConstraint struct {
 	MinVersion       string     `json:"min_version,omitempty"`
 	MaxVersion       string     `json:"max_version,omitempty"`
