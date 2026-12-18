@@ -1,31 +1,38 @@
 {
   "schema_version": "1.0",
   "environment": {
-    "commit": "aa6027ad9c43a144fb669ff38adb892570d2956e",
-    "generated_at": "2026-12-18T05:00:23Z",
+    "commit": "619db589a348ac03af8f74997e3ab985e323335f",
+    "generated_at": "2026-12-18T07:16:02Z",
     "go_version": "go1.27.5",
     "os": "linux",
     "arch": "amd64"
   },
   "tests": {
-    "total": 542,
-    "passed": 541,
+    "total": 553,
+    "passed": 552,
     "failed": 0,
     "skipped": 1
   },
   "coverage": {
-    "covered_statements": 3474,
-    "total_statements": 3603,
+    "covered_statements": 3558,
+    "total_statements": 3690,
     "percentage": 96.42,
     "threshold": 93
   },
   "packages": [
     {
+      "name": "cmd/grantseal-bench",
+      "status": "pass",
+      "tests": 5,
+      "failed": 0,
+      "coverage": 95.12
+    },
+    {
       "name": "cmd/license-tool",
       "status": "pass",
-      "tests": 149,
+      "tests": 152,
       "failed": 0,
-      "coverage": 96.5
+      "coverage": 96.61
     },
     {
       "name": "internal/issuer",
@@ -51,9 +58,9 @@
     {
       "name": "pkg/license",
       "status": "pass",
-      "tests": 279,
+      "tests": 282,
       "failed": 0,
-      "coverage": 96.91
+      "coverage": 96.9
     }
   ],
   "failures": null

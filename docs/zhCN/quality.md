@@ -23,8 +23,8 @@ go test -race -count=1 -covermode=atomic -coverprofile=coverage.out ./cmd/... ./
 
 ## 记录环境
 
-- 提交：`aa6027ad9c43a144fb669ff38adb892570d2956e`
-- 生成时间（UTC）：`2026-12-18T05:00:23Z`
+- 提交：`619db589a348ac03af8f74997e3ab985e323335f`
+- 生成时间（UTC）：`2026-12-18T07:16:02Z`
 - Go 版本：`go1.27.5`
 - 操作系统 / 架构：`linux/amd64`
 
@@ -32,7 +32,7 @@ go test -race -count=1 -covermode=atomic -coverprofile=coverage.out ./cmd/... ./
 
 ## 总覆盖率
 
-- **总计：** `96.42%` 语句覆盖率（3474/3603）
+- **总计：** `96.42%` 语句覆盖率（3558/3690）
 - 覆盖率门禁（CI）：`93%`（实测总覆盖率向下取整；确保同一提交不会失败于自身门禁）
 
 根 README 的 Coverage 徽章由 CI 基于同一次运行生成。
@@ -44,7 +44,7 @@ go test -race -count=1 -covermode=atomic -coverprofile=coverage.out ./cmd/... ./
 | `pkg/license` | `96.9%` |
 | `pkg/fingerprint` | `97.1%` |
 | `internal/issuer` | `94.2%` |
-| `cmd/license-tool` | `96.5%` |
+| `cmd/license-tool` | `96.6%` |
 | `examples/client` | `0.0%`（示例代码，无测试） |
 
 <!-- END:GENERATED-COVERAGE -->
