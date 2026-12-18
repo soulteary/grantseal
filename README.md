@@ -1,6 +1,6 @@
 # grantseal
 
-![](.github/grantseal-banner.jpg)
+![Grantseal v2.0.0 — Offline software licensing with post-quantum signatures for Go](.github/grantseal-banner.jpg)
 
 [![CI](https://github.com/soulteary/grantseal/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/soulteary/grantseal/actions/workflows/ci.yml) [![Release](https://github.com/soulteary/grantseal/actions/workflows/release.yml/badge.svg)](https://github.com/soulteary/grantseal/actions/workflows/release.yml) [![Go Report Card](./.github/goreportcard.svg)](./.github/goreportcard-report.md) [![Coverage](./.github/coverage.svg)](./.github/go-test-report.md) [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE) [![Go Version](https://img.shields.io/badge/go-1.27.5-00ADD8.svg)](https://go.dev/)
 
