@@ -58,11 +58,44 @@ A separate `-revocation-keyring` restricts the list signer. Preserve all revoked
 4. Use `CheckMigration` during rollout to compare signed terms. Then run `Validate` for every authorization.
    The [Go integration test](../../pkg/license/offline_policy_test.go) exercises this flow with a revoked order.
 
+## Keep a signed checkpoint between CLI runs
+
+A fixed minimum of 4 permits sequence 8 even after the device has seen sequence 9.
+To detect that replay, give each trusted list its own protected local path and use the
+[complete migration example](migration.md). Both flags below require the signed input,
+list ID and minimum sequence. Choose one flag per invocation.
+
+| Operation | Effect |
+| --- | --- |
+| `verify -init-revocation-state orders.state` | Run once during provisioning. Create a new checkpoint only from a valid current list. Never overwrite existing state. |
+| `verify -revocation-state orders.state` | Require the previous signed list. Reject lower sequences and same-sequence changes to the canonical payload. Save only a newer signed list. |
+| `migrate-check -revocation-state orders.state` | Compare against existing state without creating or updating it. Run `verify` afterward. |
+
+Without a state flag the CLI remains stateless. A checkpoint contains the original signed list,
+including the revoked IDs. Keep it separate from incoming files. At startup the CLI verifies the
+saved signature and list ID against the current policy and keys. An expired checkpoint or one below
+a newly raised floor can still establish history. The incoming list must always be fresh and meet
+the current floor. Once authenticated, a newer list advances the checkpoint even when it revokes
+the license under review. Reusing the same canonical payload leaves the saved file unchanged.
+
+Keep the empty `orders.state.lock` sibling in place. Cooperating CLI processes use it to guard the
+entire check on a trusted local filesystem. Contention fails immediately. Retry when the other
+process exits. A missing, invalid or inaccessible checkpoint or lock also returns
+`LICENSE_REVOCATION_STATE_INTEGRITY_FAILURE`. A failed initialization may leave an empty lock.
+Never delete state to retry. Use local storage with protected directory permissions or Windows ACLs.
+Do not rely on these locks for shared network storage. Unsupported lock platforms reject this option.
+
+For a planned rotation, accept a newer list under the new signer while the old signer remains trusted.
+Then retire the old key. If a key was compromised, or the saved list cannot be authenticated, stop and
+reconcile the latest sequence independently. Provision a fresh path and a new signed list with a higher
+trusted floor. Never restore trust in a compromised key for recovery. Protect against restoring older
+disk images separately. Signatures alone cannot show that a signed file is the most recent one.
+
 ## Plan for disconnected devices
 
-If a device accepts sequence 9, a fixed floor of 4 still permits sequence 8 on the next CLI invocation.
-The CLI does not save the highest sequence. Raise the floor in protected configuration as part of deployment.
-In Go also set `RevocationPolicy.StateStore` to remember the highest accepted sequence and digest per ID.
+Run the [public device checks](CONTRIBUTING.md) on each target architecture.
+In Go set `RevocationPolicy.StateStore` to remember the highest accepted sequence and digest per ID.
+The SDK file store has a different format from a CLI checkpoint. Never share their paths.
 Use a single writer for file-backed state. Preserve it across updates and prevent restoration of older copies.
 A loader configured with a store can advance it even when a later license check fails. The device check itself never writes it.
 

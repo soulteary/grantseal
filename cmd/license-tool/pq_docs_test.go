@@ -37,7 +37,7 @@ func TestPostQuantumDocumentation(t *testing.T) {
 						t.Fatal(err)
 					}
 					copyDocFixture(t, dir, "../../examples/hybrid-policy.json", "examples/hybrid-policy.json")
-					expected = "keygen migrate migrate diff revoke-list migrate-check verify"
+					expected = "keygen migrate migrate diff revoke-list migrate-check verify verify"
 					algorithm = license.AlgorithmHybrid
 				} else {
 					if err := os.Mkdir(filepath.Join(dir, "examples"), 0o700); err != nil {
@@ -72,6 +72,9 @@ func TestPostQuantumDocumentation(t *testing.T) {
 						t.Fatal("empty command")
 					}
 					commands = append(commands, args[0])
+					if guide == "migration" && args[0] == "verify" && !supportsCheckpoints() {
+						continue // Checkpoint storage fails closed on unsupported platforms.
+					}
 					out, diag, status := runCLI(args...)
 					if status != exitOK {
 						t.Fatalf("%s exited %d: %s", args[0], status, diag)

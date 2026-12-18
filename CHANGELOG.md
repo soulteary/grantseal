@@ -17,12 +17,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `-policy-file`. Restrict suites, protocol versions and retirement dates.
 - Require a signed revocation list by ID and minimum sequence. Enforce the
   exact validity window at load and use, including for perpetual licenses.
+- Track the latest signed list across `verify` invocations with `-init-revocation-state`
+  and `-revocation-state`. Use public keys only. Serialize local CLI processes and
+  fail closed on missing or corrupted state.
+- Run [16 public fixture checks](scripts/check_offline_device.py) with the actual CLI,
+  including on a native Linux ARM64 runner.
 - Check a signed v2 to v3 replacement on the target device with `migrate-check`
   or `Manager.CheckMigration`. Keep issuer approval and application authorization separate.
 - Add tested [migration steps](docs/enUS/migration.md), policy fuzzing and
   [ARM64 and AMD64 measurements](docs/enUS/performance.md). Existing defaults and wire formats remain unchanged.
 
 新增[可信客户端策略](docs/zhCN/offline-policy.md)、撤销列表标识及最低序号约束。
+支持以签名列表保存撤销序号，跨进程互斥，状态缺失或损坏时拒绝验证。
+新增只使用公开样本的设备自检和 Linux ARM64 原生测试。
 支持使用公钥在设备端只读核对换签权益，签发审批与运行时授权仍需分别执行。
 补充[离线迁移演练](docs/zhCN/migration.md)、策略模糊测试和[双平台实测](docs/zhCN/performance.md)。
 默认策略和现有文件格式保持不变。

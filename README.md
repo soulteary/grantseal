@@ -23,7 +23,7 @@ documents. See the [compatibility matrix](./docs/enUS/compatibility.md),
 [key management](./docs/enUS/key-management.md) and [migration guide](./docs/enUS/migration.md).
 
 **In development for v1.5.0** · [Offline client policy](./docs/enUS/offline-policy.md)
-adds trusted JSON settings, required revocation lists and a read-only
+adds trusted JSON settings, persistent signed revocation lists and a read-only
 `migrate-check` command for device rollout. The v1.4.1 CLI predates these options.
 
 Its goal is to **raise the cost of forgery and offline tampering**, not to make
@@ -313,7 +313,7 @@ jq '.metadata.component.name, (.components // [] | length)' \
 参阅[兼容矩阵](./docs/zhCN/compatibility.md)、[密钥管理](./docs/zhCN/key-management.md)及[存量迁移指南](./docs/zhCN/migration.md)。
 
 **v1.5.0 开发中** · [离线客户端策略](./docs/zhCN/offline-policy.md)支持可信 JSON 配置、
-强制撤销列表和设备端只读验收命令 `migrate-check`。已发布的 v1.4.1 CLI 尚不支持这些选项。
+强制撤销列表、跨次运行的序号防回退和设备端只读验收命令 `migrate-check`。已发布的 v1.4.1 CLI 尚不支持这些选项。
 
 它的目标是**提高伪造与离线篡改的成本**，而非让软件不可破解。诚实的威胁模型与边界
 见 [`SECURITY.md`](./SECURITY.md)。

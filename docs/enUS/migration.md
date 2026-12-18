@@ -27,7 +27,11 @@ This example assumes a disposable test issuer with `old.lic`, trusted `old-publi
 
 The test list `orders` at sequence 3 revokes only `other-id`. Carry the full set forward to sequence 4.
 This example shares one disposable test key between license and list issuance. In production use separate signers and `-revocation-keyring`.
-The last two commands need only public keys, the two licenses, a signed current list and trusted policy. Keep the private keys and ledger on the issuer.
+The last three commands check the device, initialize its state once and demonstrate routine verification.
+Keep the private keys and ledger on the issuer. Run this rehearsal in a disposable checkout.
+In production give `orders.state` and `orders.state.lock` a protected local directory separate from the incoming
+`next.rev`. After initialization pass `-revocation-state` on every verification. On a provisioned device,
+add `-revocation-state orders.state` to `migrate-check` for a read-only comparison.
 
 ```bash
 go run ./cmd/license-tool keygen -algorithm hybrid -key-id next -out-dir ./_keys
@@ -46,7 +50,12 @@ go run ./cmd/license-tool migrate-check -old old.lic -new new.lic -policy-file e
   -product app -version 1.4.0 -device opaque:acme:device-1 -json
 go run ./cmd/license-tool verify -license new.lic -policy-file examples/hybrid-policy.json \
   -pubkey next=./_keys/next-public.key -revocation next.rev -revocation-list-id orders \
-  -min-revocation-sequence 4 -product app -version 1.4.0 -device opaque:acme:device-1 -json
+  -min-revocation-sequence 4 -init-revocation-state orders.state \
+  -product app -version 1.4.0 -device opaque:acme:device-1 -json
+go run ./cmd/license-tool verify -license new.lic -policy-file examples/hybrid-policy.json \
+  -pubkey next=./_keys/next-public.key -revocation next.rev -revocation-list-id orders \
+  -min-revocation-sequence 4 -revocation-state orders.state \
+  -product app -version 1.4.0 -device opaque:acme:device-1 -json
 ```
 
 A dry run verifies signatures, product, approval, revocation, time and output size without accessing the target signing key or writing a license. It cannot validate the target key or filesystem. Check the outcome before signing. A missing approval, mismatched digests, revoked ID, future activation, expiration **including grace**, invalid list or incompatible source blocks migration. The output path must be new. `renew` is a separate same-suite subscription operation.

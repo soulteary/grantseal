@@ -27,7 +27,10 @@
 
 本例的测试列表 `orders` 目前为序号 3，仅撤销了 `other-id`。签发机将完整撤销集合带到序号 4。
 示例为便于复现，使用同一测试密钥签发许可和列表。生产部署应为列表独立签发并指定 `-revocation-keyring`。
-最后两条命令在设备端只需要公钥、两份许可、已签名的新列表及可信策略，私钥和台账留在签发端。
+最后三条命令演示设备端核对、首次初始化和日常验证。私钥和台账留在签发端。
+本例使用独立的测试目录。生产环境请用受保护的本地目录保存 `orders.state` 和 `orders.state.lock`，
+为传入的 `next.rev` 另选路径。完成初始化后只使用 `-revocation-state`，每次验证都要指定。
+已有状态的设备可给 `migrate-check` 同样添加 `-revocation-state orders.state`，只比较、不更新。
 
 ```bash
 go run ./cmd/license-tool keygen -algorithm hybrid -key-id next -out-dir ./_keys
@@ -46,7 +49,12 @@ go run ./cmd/license-tool migrate-check -old old.lic -new new.lic -policy-file e
   -product app -version 1.4.0 -device opaque:acme:device-1 -json
 go run ./cmd/license-tool verify -license new.lic -policy-file examples/hybrid-policy.json \
   -pubkey next=./_keys/next-public.key -revocation next.rev -revocation-list-id orders \
-  -min-revocation-sequence 4 -product app -version 1.4.0 -device opaque:acme:device-1 -json
+  -min-revocation-sequence 4 -init-revocation-state orders.state \
+  -product app -version 1.4.0 -device opaque:acme:device-1 -json
+go run ./cmd/license-tool verify -license new.lic -policy-file examples/hybrid-policy.json \
+  -pubkey next=./_keys/next-public.key -revocation next.rev -revocation-list-id orders \
+  -min-revocation-sequence 4 -revocation-state orders.state \
+  -product app -version 1.4.0 -device opaque:acme:device-1 -json
 ```
 
 预检核对签名、产品、台账、撤销状态、时间和输出大小，不读取目标私钥，也不写入许可，因此不能确认目标密钥与输出路径是否可用。确认通过后再重签。缺少审批、摘要不匹配、已撤销、未生效、已到期（**含宽限期**）、列表无效或来源不兼容都会阻止迁移。输出路径必须尚不存在。`renew` 只办理相同算法的订阅续期。

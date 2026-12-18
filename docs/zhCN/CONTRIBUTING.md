@@ -28,6 +28,17 @@ python3 -B -m unittest discover -s scripts -p 'test_*.py'
 第一条命令重放 v3 固定用例。第二条命令交叉验证十份固定样本和八份现场签发的文件。
 最后一条命令离线检查发布和配方更新逻辑。Python 和 OpenSSL 仅用于测试和发布，Go 运行时保持零第三方依赖。
 
+## 在目标设备上自检
+
+在仓库根目录构建并运行，或在设备上使用已核验来源且支持 `-policy-file` 的本机二进制。只需 Python 3.8 及以上版本、脚本和五份公开 JSON 样本。不要复制私钥。
+
+```bash
+go build -o ./license-tool ./cmd/license-tool
+python3 -B scripts/check_offline_device.py --tool ./license-tool --vectors pkg/license/testdata/v3
+```
+
+脚本调用 `inspect`，检查五种套件的有效签名、策略拒绝和签名变更，共 16 项，混合签名的两个组件分别测试。通过时返回 `status=passed` 和退出码 0。它不修改系统时间，不检查授权期限、设备绑定和撤销，也不测量性能。维护窗口内仍需在真实设备上用业务许可运行 `verify`。
+
 ## 发布恢复与 Homebrew 联动
 
 以下规则适用于已包含[新发布流程](../../.github/workflows/release.yml)的标签。
