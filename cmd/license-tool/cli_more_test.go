@@ -319,10 +319,10 @@ func TestCmdRevokeListV2BadExpiresAt(t *testing.T) {
 
 // The -expires-at path (RFC3339) with a -list-id produces a loadable v2 list.
 func TestCmdRevokeListV2ExpiresAtAndListID(t *testing.T) {
-	dir, privPath, pubPath := newTestKeyPair(t, "k1")
+	dir, privPath, pubPath := legacyTestKeyPair(t, "k1")
 	revPath := filepath.Join(dir, "revocation.json")
 	if _, err := callCmd(cmdRevokeList, []string{
-		"-key", privPath, "-key-id", "k1", "-ids", "lic_a",
+		"-algorithm", "ed25519", "-key", privPath, "-key-id", "k1", "-ids", "lic_a",
 		"-sequence", "2", "-expires-at", "2999-01-01T00:00:00Z",
 		"-list-id", "list-1", "-out", revPath,
 	}); err != nil {
@@ -337,7 +337,7 @@ func TestCmdRevokeListV2ExpiresAtAndListID(t *testing.T) {
 	if err := ring.AddPublicKeyBase64("k1", string(pubB64)); err != nil {
 		t.Fatal(err)
 	}
-	rp, err := license.LoadRevocationList(ring, revData, timeNow())
+	rp, err := license.LoadRevocationListWithSignaturePolicy(ring, revData, timeNow(), license.RevocationPolicy{}, license.SignaturePolicy{Mode: license.LegacyOnly})
 	if err != nil {
 		t.Fatalf("load v2 list: %v", err)
 	}
@@ -348,9 +348,9 @@ func TestCmdRevokeListV2ExpiresAtAndListID(t *testing.T) {
 
 // A legacy v1 list (-v1) still builds and loads when the caller opts in.
 func TestCmdRevokeListV1Legacy(t *testing.T) {
-	dir, privPath, pubPath := newTestKeyPair(t, "k1")
+	dir, privPath, pubPath := legacyTestKeyPair(t, "k1")
 	revPath := filepath.Join(dir, "revocation-v1.json")
-	if _, err := callCmd(cmdRevokeList, []string{"-key", privPath, "-key-id", "k1", "-ids", "lic_v1", "-v1", "-out", revPath}); err != nil {
+	if _, err := callCmd(cmdRevokeList, []string{"-algorithm", "ed25519", "-key", privPath, "-key-id", "k1", "-ids", "lic_v1", "-v1", "-out", revPath}); err != nil {
 		t.Fatalf("revoke-list v1: %v", err)
 	}
 	revData, err := os.ReadFile(revPath)
@@ -367,7 +367,7 @@ func TestCmdRevokeListV1Legacy(t *testing.T) {
 		t.Fatal("expected default policy to reject a v1 list")
 	}
 	pol := license.RevocationPolicy{}.AllowLegacyV1Revocation()
-	rp, err := license.LoadRevocationListWithPolicy(ring, revData, timeNow(), pol)
+	rp, err := license.LoadRevocationListWithSignaturePolicy(ring, revData, timeNow(), pol, license.SignaturePolicy{Mode: license.LegacyOnly})
 	if err != nil {
 		t.Fatalf("load v1 list with legacy opt-in: %v", err)
 	}

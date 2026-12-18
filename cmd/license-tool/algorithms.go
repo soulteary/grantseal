@@ -13,8 +13,8 @@ import (
 
 // Never let a second flag silently override a trusted selection.
 func algorithmFlag(fs *flag.FlagSet) *license.Algorithm {
-	algorithm := license.AlgorithmEd25519
-	help := "signing suite: ed25519 (default), ml-dsa-44, ml-dsa-65, ml-dsa-87 or hybrid"
+	algorithm := license.DefaultAlgorithm
+	help := "signing suite: ed25519, ml-dsa-44, ml-dsa-65 (default), ml-dsa-87 or hybrid"
 	if fs.Name() == "migrate" {
 		algorithm = ""
 		help = "required target suite: ml-dsa-44, ml-dsa-65, ml-dsa-87 or hybrid"
@@ -42,8 +42,8 @@ type policySelection struct {
 
 // A policy file is a complete trusted selection. Never overlay a preset or
 // fall back to the command default if the file cannot be loaded.
-func policyFlag(fs *flag.FlagSet, defaultMode license.PolicyMode) *policySelection {
-	selection := policySelection{name: string(defaultMode)}
+func policyFlag(fs *flag.FlagSet) *policySelection {
+	selection := policySelection{name: string(license.DefaultPolicyMode)}
 	selected := false
 	fs.Func("policy", "signature policy: legacy-only, legacy-compatible, require-post-quantum or require-hybrid (default "+selection.name+")", func(value string) error {
 		if selected {
@@ -102,9 +102,14 @@ func cmdAlgorithms(args []string, stdout, stderr io.Writer) error {
 	}
 	algorithms := license.Algorithms()
 	if *asJSON {
-		return writeJSON(stdout, map[string]any{"algorithms": algorithms})
+		return writeJSON(stdout, map[string]any{
+			"algorithms":        algorithms,
+			"default_algorithm": license.DefaultAlgorithm,
+			"default_policy":    license.DefaultPolicyMode,
+		})
 	}
 	var out strings.Builder
+	fmt.Fprintf(&out, "Defaults: %s signing, %s verification\n", license.DefaultAlgorithm, license.DefaultPolicyMode)
 	out.WriteString("FLAG        PROTOCOL  PUBLIC  SEED  SIGNATURE  AVAILABLE  WIRE ALGORITHM\n")
 	for _, a := range algorithms {
 		fmt.Fprintf(&out, "%-11s v%-8d %6d %5d %10d  %-9t  %s\n", a.Name, a.ProtocolVersion, a.PublicKeySize, a.PrivateKeySize, a.SignatureSize, a.Available, a.Algorithm)

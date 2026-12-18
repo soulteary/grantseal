@@ -14,7 +14,7 @@ func cmdInspect(args []string, stdout, stderr io.Writer) error {
 	licPath := fs.String("license", "", "path to the license file (required)")
 	pubPath := fs.String("pubkey", "", "path to an encoded public key file (required)")
 	keyID := fs.String("key-id", "", "key_id for the public key (default: from license)")
-	mode := policyFlag(fs, license.LegacyCompatible)
+	mode := policyFlag(fs)
 	asJSON := fs.Bool("json", false, "print verified signature metadata and payload only, without checking entitlements")
 	if err := parseFlags(fs, args); err != nil {
 		return commandError(stdout, *asJSON, err)

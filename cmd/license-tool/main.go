@@ -19,7 +19,7 @@ Usage:
 
 Commands:
   algorithms    List signature suites, protocols and key sizes
-  keygen        Generate a signing key pair (default Ed25519)
+  keygen        Generate a signing key pair (default ML-DSA-65)
   public-key    Print the encoded public key derived from a private key
   lint          Check issue configuration without a private key
   request       Create an offline device request
@@ -29,7 +29,7 @@ Commands:
   migrate       Reissue an approved legacy license under a new suite
   migrate-check Check a v2 to v3 replacement on the target device
   issue         Issue and sign a license from a JSON config
-  verify        Verify + policy-validate a license against a public key
+  verify        Validate a license (default require-post-quantum)
   inspect       Verify signature and inspect claims (no entitlement checks)
   fingerprint   Compute this device's fingerprint / request code
   revoke-list   Build a signed revocation list

@@ -25,7 +25,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	revPath := fs.String("revocation", "", "path to a signed revocation list (optional)")
 	clockSkew := fs.Duration("clock-skew", 0, "tolerated clock skew (e.g. 2s, 5m); 0 uses the default/env value")
 	pins := listFlags(fs)
-	mode := policyFlag(fs, license.LegacyOnly)
+	mode := policyFlag(fs)
 	asJSON := fs.Bool("json", false, "print a machine-readable validation result")
 	if err := parseFlags(fs, args); err != nil {
 		return commandError(stdout, *asJSON, err)

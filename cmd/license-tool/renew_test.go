@@ -59,13 +59,13 @@ func writeSignedFixture(t *testing.T, keyPath string, p license.Payload) string 
 }
 
 func TestRenewExpiredSubscription(t *testing.T) {
-	dir, key, pub := newTestKeyPair(t, "k1")
-	_, newKey, newPub := newTestKeyPair(t, "k2")
+	dir, key, pub := legacyTestKeyPair(t, "k1")
+	_, newKey, newPub := legacyTestKeyPair(t, "k2")
 	want := expiredSubscription()
 	old := writeSignedFixture(t, key, want)
 	out := filepath.Join(dir, "renewed.lic")
 	args := []string{
-		"renew", "-license", old, "-pubkey", pub, "-key", newKey,
+		"renew", "-algorithm", "ed25519", "-policy", "legacy-only", "-license", old, "-pubkey", pub, "-key", newKey,
 		"-key-id", "k2", "-expires-at", "2999-01-01T08:00:00+08:00", "-out", out,
 	}
 	before := timeNow()
@@ -85,7 +85,7 @@ func TestRenewExpiredSubscription(t *testing.T) {
 	if !reflect.DeepEqual(got, &want) {
 		t.Fatalf("renewal changed additional fields: %+v", got)
 	}
-	if _, stderr, code := runCLI("verify", "-license", out, "-pubkey", newPub,
+	if _, stderr, code := runCLI("verify", "-policy", "legacy-only", "-license", out, "-pubkey", newPub,
 		"-product", "app", "-device", "opaque:acme:device-1", "-version", "1.2.0"); code != 0 {
 		t.Fatalf("verify renewal: %s", stderr)
 	}
@@ -136,12 +136,12 @@ func TestRenewSelectionAndTimes(t *testing.T) {
 }
 
 func TestRenewFailures(t *testing.T) {
-	dir, key, pub := newTestKeyPair(t, "k1")
-	_, _, wrongPub := newTestKeyPair(t, "other")
+	dir, key, pub := legacyTestKeyPair(t, "k1")
+	_, _, wrongPub := legacyTestKeyPair(t, "other")
 	old := writeSignedFixture(t, key, expiredSubscription())
 	out := filepath.Join(dir, "renewed.lic")
 	args := []string{
-		"renew", "-license", old, "-pubkey", pub, "-key", key,
+		"renew", "-algorithm", "ed25519", "-policy", "legacy-only", "-license", old, "-pubkey", pub, "-key", key,
 		"-key-id", "k1", "-expires-at", "2999-01-01T00:00:00Z", "-out", out,
 	}
 	for _, tt := range []struct {

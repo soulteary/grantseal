@@ -10,8 +10,8 @@ import (
 )
 
 func TestLicenseDiff(t *testing.T) {
-	_, key, pub := newTestKeyPair(t, "k1")
-	_, newKey, newPub := newTestKeyPair(t, "k2")
+	_, key, pub := legacyTestKeyPair(t, "k1")
+	_, newKey, newPub := legacyTestKeyPair(t, "k2")
 	p := expiredSubscription()
 	p.Features = nil
 	old := writeSignedFixture(t, key, p)
@@ -20,7 +20,7 @@ func TestLicenseDiff(t *testing.T) {
 	p.KeyID = "k2"
 	p.Limits["seats"] = 100
 	newPath := writeSignedFixture(t, newKey, p)
-	args := []string{"diff", "-old", old, "-new", newPath, "-pubkey", pub, "-new-pubkey", newPub}
+	args := []string{"diff", "-policy", "legacy-only", "-old", old, "-new", newPath, "-pubkey", pub, "-new-pubkey", newPub}
 	text, stderr, code := runCLI(args...)
 	const want = "customer_name: \"Example Inc.\" -> null\n" +
 		"features: null -> [\"export\",\"api\"]\n" +

@@ -7,6 +7,8 @@
 
 ## English
 
+The v2 CLI uses ML-DSA-65 and requires post-quantum signatures by default. Demo keys are separate from the old Ed25519 directory.
+
 This directory shows how to use `cmd/license-tool` to issue a license for a
 batch of **scenario configs**, then run `verify` (optionally with a revocation
 list / device fingerprint / version) and **automatically assert** that each
@@ -20,7 +22,7 @@ bash examples/run-scenarios.sh
 
 The script will:
 
-1. `keygen` on demand if keys are missing (reusing existing `examples/out/keys/k1-*.key`);
+1. `keygen` on demand if keys are missing (reusing existing `examples/out/keys-ml-dsa-65/k1-*.key`);
 2. `issue` each config into `examples/out/`;
 3. build a revocation list `examples/out/revocation.lic` (revoking
    `lic_demo_revoked`);
@@ -140,6 +142,8 @@ examples/
 
 ## 简体中文
 
+v2 命令行默认使用 ML-DSA-65 签发，验证端默认要求后量子签名。示例密钥与旧版 Ed25519 目录隔离。
+
 本目录演示如何用 `cmd/license-tool` 对一批**场景化配置**逐个签发许可证,再用
 `verify`(可带吊销列表 / 设备指纹 / 版本)跑出对应结果,并**自动断言**每个场景的
 `status` / `code` 是否符合预期。
@@ -152,7 +156,7 @@ bash examples/run-scenarios.sh
 
 脚本会:
 
-1. 缺失密钥时自动 `keygen`(已有 `examples/out/keys/k1-*.key` 则复用);
+1. 缺失密钥时自动 `keygen`(已有 `examples/out/keys-ml-dsa-65/k1-*.key` 则复用);
 2. 逐个 `issue` 到 `examples/out/`;
 3. 生成吊销列表 `examples/out/revocation.lic`(吊销 `lic_demo_revoked`);
 4. 按场景带不同 `verify` 参数跑校验,并断言实际结果 == 预期;

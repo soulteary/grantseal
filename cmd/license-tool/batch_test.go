@@ -159,11 +159,11 @@ func TestBatchStagingFailure(t *testing.T) {
 		{Config: "issue-config.json", Out: "one.lic"},
 		{Config: "issue-config.json", Out: "two.lic"},
 	}})
-	id, jobs, err := prepareBatch(path, license.AlgorithmEd25519)
+	id, jobs, err := prepareBatch(path, license.DefaultAlgorithm)
 	if err != nil {
 		t.Fatal(err)
 	}
-	signer, err := issuer.LoadDocumentSigner(license.AlgorithmEd25519, id, key)
+	signer, err := issuer.LoadDocumentSigner(license.DefaultAlgorithm, id, key)
 	if err != nil {
 		t.Fatal(err)
 	}

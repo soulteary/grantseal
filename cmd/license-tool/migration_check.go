@@ -21,7 +21,7 @@ func cmdCheckMigration(args []string, stdout, stderr io.Writer) error {
 	rev := fs.String("revocation", "", "signed target revocation list (required)")
 	revRing := fs.String("revocation-keyring", "", "separate list verification keyring (defaults to -keyring and -pubkey)")
 	pins := listFlags(fs)
-	mode := policyFlag(fs, license.RequirePostQuantum)
+	mode := policyFlag(fs)
 	var ctx license.ValidationContext
 	fs.StringVar(&ctx.ProductID, "product", "", "expected product ID (required)")
 	fs.StringVar(&ctx.ProductVersion, "version", "", "running product version")

@@ -22,7 +22,7 @@ type migrationCase struct {
 
 func newMigrationCase(t *testing.T) migrationCase {
 	t.Helper()
-	dir, key, pub := newTestKeyPair(t, "k1")
+	dir, key, pub := legacyTestKeyPair(t, "k1")
 	order := expiredSubscription()
 	expiry := timeNow().AddDate(1, 0, 0)
 	order.ExpiresAt = &expiry
@@ -140,7 +140,7 @@ func TestMigratePreservesApprovedOrder(t *testing.T) {
 
 func TestMigrateRejection(t *testing.T) {
 	m := newMigrationCase(t)
-	_, _, badPub := newTestKeyPair(t, "other")
+	_, _, badPub := legacyTestKeyPair(t, "other")
 	for _, tc := range []struct {
 		name  string
 		exit  int

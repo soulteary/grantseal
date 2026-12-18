@@ -97,7 +97,8 @@ func TestOfflineDeliveryLifecycle(t *testing.T) {
 	verify := func(path string) map[string]any {
 		t.Helper()
 		result := runJSON(t, exitOK, "verify", "-json", "-license", path, "-pubkey", pub, "-product", "acme-app", "-device", fp)
-		if result["status"] != "valid" || result["code"] != "LICENSE_OK" || result["license_id"] == nil || result["remaining_days"] == nil {
+		if result["protocol_version"] != float64(3) || result["algorithm"] != "ML-DSA-65" ||
+			result["status"] != "valid" || result["code"] != "LICENSE_OK" || result["license_id"] == nil || result["remaining_days"] == nil {
 			t.Fatal(result)
 		}
 		return result

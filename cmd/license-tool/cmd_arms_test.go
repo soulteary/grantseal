@@ -31,8 +31,7 @@ func TestCmdVerifyMissingProduct(t *testing.T) {
 	}
 }
 
-// verify with a public key file whose contents are not valid base64 must fail
-// in AddPublicKeyBase64.
+// verify rejects an incorrectly encoded public key.
 func TestCmdVerifyBadPubKeyContents(t *testing.T) {
 	dir, privPath, _ := newTestKeyPair(t, "k1")
 	licPath := issueTestLicense(t, dir, "k1", privPath)
@@ -58,7 +57,7 @@ func TestCmdVerifyBadRevocation(t *testing.T) {
 	}
 }
 
-// inspect with invalid public key contents must fail in AddPublicKeyBase64.
+// inspect rejects an incorrectly encoded public key.
 func TestCmdInspectBadPubKeyContents(t *testing.T) {
 	dir, privPath, _ := newTestKeyPair(t, "k1")
 	licPath := issueTestLicense(t, dir, "k1", privPath)
@@ -81,8 +80,7 @@ func TestToRequestBadTimes(t *testing.T) {
 	}
 }
 
-// revoke-list writing to -out exercises the file-output branch, and a v1 list
-// to -out too.
+// Check the default v3 revocation envelope written to disk.
 func TestCmdRevokeListOutFile(t *testing.T) {
 	dir, privPath, _ := newTestKeyPair(t, "k1")
 	outPath := filepath.Join(dir, "rev.json")
@@ -100,9 +98,12 @@ func TestCmdRevokeListOutFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var env license.RevocationEnvelope
+	var env license.EnvelopeV3
 	if err := json.Unmarshal(data, &env); err != nil {
 		t.Fatalf("output not valid envelope json: %v", err)
+	}
+	if env.Algorithm != license.AlgorithmMLDSA65 || env.ProtocolVersion != 3 || env.Purpose != license.PurposeRevocation {
+		t.Fatalf("unexpected revocation envelope: %+v", env.Metadata)
 	}
 }
 

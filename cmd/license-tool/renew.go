@@ -15,7 +15,7 @@ func cmdRenew(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("renew", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	algorithm := algorithmFlag(fs)
-	mode := policyFlag(fs, license.LegacyCompatible)
+	mode := policyFlag(fs)
 	asJSON := fs.Bool("json", false, "print a renewal summary as JSON")
 	source := fs.String("license", "", "original subscription license (required)")
 	pub := fs.String("pubkey", "", "original public key file (required)")
