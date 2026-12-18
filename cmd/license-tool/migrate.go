@@ -31,7 +31,7 @@ func cmdMigrate(args []string, stdout, stderr io.Writer) error {
 	fs.StringVar(&m.approval, "approval", "", "independent, current issuer approval JSON from trusted business records (required)")
 	fs.StringVar(&m.revocation, "revocation", "", "current signed revocation file pinned by the approval (required)")
 	fs.StringVar(&m.revPubkey, "revocation-pubkey", "", "separate trusted revocation public key file (defaults to -pubkey)")
-	fs.StringVar(&m.revID, "revocation-key-id", "", "trusted key ID for -revocation-pubkey")
+	fs.StringVar(&m.revID, "revocation-key-id", "", "trusted list signing key ID (required with -revocation-pubkey)")
 	alg := algorithmFlag(fs)
 	fs.StringVar(&m.keyID, "key-id", "", "new signing key ID (required)")
 	fs.StringVar(&m.key, "key", "", "new signing key file (required unless -dry-run)")

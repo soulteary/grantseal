@@ -6,13 +6,10 @@ import (
 	"encoding/json"
 )
 
-// Envelope is the on-the-wire license container. The Payload field holds the
-// Base64URL-encoded canonical payload bytes (exactly what was signed), and
-// Signature is the Base64URL-encoded Ed25519 signature over those bytes.
-//
-// Encoding the canonical payload verbatim (rather than re-serializing on the
-// client) guarantees the verifier checks the signature against the identical
-// bytes the issuer signed.
+// Envelope is a protocol v2 license. Payload carries the Base64URL-encoded
+// canonical claims. Signature carries the Base64URL-encoded Ed25519 signature
+// over [LicenseSigningInput], including its domain prefix. For protocol v3
+// see [EnvelopeV3].
 type Envelope struct {
 	Algorithm Algorithm `json:"algorithm"`
 	KeyID     string    `json:"key_id"`
@@ -45,10 +42,9 @@ func (e *Envelope) MarshalJSONIndent() ([]byte, error) {
 	return bytes.TrimRight(buf.Bytes(), "\n"), nil
 }
 
-// ParseEnvelope decodes an envelope from JSON bytes. It enforces the file-size
-// cap, rejects trailing garbage, and returns a stable error rather than
-// panicking on malformed input (continuously fuzz/race verified in CI). It does
-// NOT verify the signature (see Verifier).
+// ParseEnvelope decodes a bounded protocol v2 license without verifying it.
+// Use [Verifier.VerifyDocument] to authenticate either supported protocol
+// under an explicit policy or [Manager.Validate] for authorization.
 func ParseEnvelope(data []byte) (*Envelope, error) {
 	if len(data) == 0 {
 		return nil, newError(CodeMalformed, "empty license data", nil)
@@ -66,8 +62,8 @@ func ParseEnvelope(data []byte) (*Envelope, error) {
 	return &env, nil
 }
 
-// DecodeCanonical returns the raw canonical payload bytes carried by the
-// envelope, validating Base64URL.
+// DecodeCanonical decodes the Base64URL payload without checking that it
+// is canonical JSON. [Verifier.Verify] checks canonical equality.
 func (e *Envelope) DecodeCanonical() ([]byte, error) {
 	b, err := b64.DecodeString(e.Payload)
 	if err != nil {
@@ -79,7 +75,8 @@ func (e *Envelope) DecodeCanonical() ([]byte, error) {
 	return b, nil
 }
 
-// DecodeSignature returns the raw Ed25519 signature bytes.
+// DecodeSignature decodes the Base64URL field. [Verifier.Verify] checks
+// the Ed25519 signature length and verifies the signature.
 func (e *Envelope) DecodeSignature() ([]byte, error) {
 	b, err := b64.DecodeString(e.Signature)
 	if err != nil {
@@ -88,7 +85,8 @@ func (e *Envelope) DecodeSignature() ([]byte, error) {
 	return b, nil
 }
 
-// DecodePayload parses the canonical payload bytes back into a Payload struct.
+// DecodePayload decodes untrusted claims without checking the signature
+// or canonical equality.
 func (e *Envelope) DecodePayload() (*Payload, error) {
 	raw, err := e.DecodeCanonical()
 	if err != nil {

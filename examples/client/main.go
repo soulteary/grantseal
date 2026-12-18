@@ -1,9 +1,7 @@
-// Command client demonstrates how a client application loads and validates a
-// grantseal license, then gates features based on the read-only result.
-//
-// The client embeds only PUBLIC keys and imports only pkg/license (+ optionally
-// pkg/fingerprint). It can never import internal/issuer, so no signing logic or
-// private key can leak into the shipped binary.
+// Command client validates a Grantseal license and gates features using the
+// read-only result. It reads the trusted public key from -pubkey or PUBKEY.
+// In production, protect this configuration against replacement. The example
+// uses pkg/license and pkg/fingerprint and needs no private key.
 package main
 
 import (
@@ -23,7 +21,7 @@ func main() {
 func run(args []string, clock license.TrustedTimeProvider) int {
 	fs := flag.NewFlagSet("client", flag.ContinueOnError)
 	licPath := fs.String("license", "customer.lic", "path to the license file")
-	publicKey := fs.String("pubkey", "", "typed v3 public key (or set PUBKEY env)")
+	publicKey := fs.String("pubkey", "", "encoded v3 public key value (defaults to PUBKEY)")
 	keyID := fs.String("key-id", "k1", "key_id matching the public key")
 	product := fs.String("product", "acme-app", "this product's id")
 	version := fs.String("version", "1.4.0", "this build's version")
@@ -45,7 +43,7 @@ func run(args []string, clock license.TrustedTimeProvider) int {
 		return 2
 	}
 
-	// 1. Build a key ring with the embedded public key(s).
+	// 1. Register the configured verification key.
 	ring := license.NewKeyRing()
 	if err := ring.AddEncodedKey(license.KeyEntry{KeyID: *keyID, Enabled: true}, pub); err != nil {
 		fmt.Fprintln(os.Stderr, "bad public key:", err)

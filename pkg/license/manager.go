@@ -39,9 +39,8 @@ type cachedResult struct {
 // Option configures a Manager.
 type Option func(*Manager)
 
-// WithClock sets the trusted time provider (default SystemClock). A nil
-// provider is ignored (the default SystemClock is retained) rather than causing
-// a later nil-dereference panic.
+// WithClock sets the trusted time provider. The default is [SystemClock].
+// A nil provider leaves the current setting unchanged.
 func WithClock(c TrustedTimeProvider) Option {
 	return func(m *Manager) {
 		if c != nil {
@@ -50,8 +49,8 @@ func WithClock(c TrustedTimeProvider) Option {
 	}
 }
 
-// WithRollbackStore enables anti-rollback checks using the given store. A nil
-// store is ignored (anti-rollback stays disabled) rather than panicking later.
+// WithRollbackStore enables clock rollback checks for trials and
+// subscriptions. A nil store leaves the current setting unchanged.
 func WithRollbackStore(s *RollbackStore) Option {
 	return func(m *Manager) {
 		if s != nil {
@@ -60,8 +59,10 @@ func WithRollbackStore(s *RollbackStore) Option {
 	}
 }
 
-// WithRevocation sets a revocation provider consulted during validation. A nil
-// provider is ignored.
+// WithRevocation supplies a default revocation provider. A provider in
+// [ValidationContext] takes precedence. A nil provider is ignored.
+// Reload signed lists after changing trusted keys. Validation rechecks the
+// signing suite against the manager's policy, without resolving the key again.
 func WithRevocation(r RevocationProvider) Option {
 	return func(m *Manager) {
 		if r != nil {
@@ -96,8 +97,9 @@ func WithUnscopedProductValidation() Option {
 // WithClockSkew option still takes precedence over the environment value.
 const clockSkewEnvVar = "GRANTSEAL_CLOCK_SKEW"
 
-// NewManager requires post-quantum licenses and signed lists by default.
-// To accept legacy signatures, explicitly supply WithSignaturePolicy.
+// NewManager applies [RequirePostQuantum] to licenses and signed revocation
+// lists by default. Use [WithSignaturePolicy] to allow legacy signatures.
+// Revocation lists are optional unless [WithRequiredRevocation] is set.
 func NewManager(ring *KeyRing, opts ...Option) *Manager {
 	m := &Manager{
 		verifier: NewVerifier(ring),
@@ -188,8 +190,7 @@ func (m *Manager) Validate(data []byte, ctx ValidationContext) (ValidationResult
 
 	// 3. Anti-rollback: only AFTER the license is proven both authentic AND
 	//    valid/grace do we advance the trusted-time high-water mark. Rejected
-	//    licenses never write state. Lifetime licenses are time-independent and
-	//    skip anti-rollback entirely (see checkAndPersistRollback).
+	//    licenses never write state. Lifetime licenses skip this step.
 	if m.rollback != nil {
 		if rerr := m.checkAndPersistRollback(vr.Payload, now); rerr != nil {
 			return invalidResult(CodeOf(rerr), now), rerr
@@ -209,19 +210,16 @@ func (m *Manager) Validate(data []byte, ctx ValidationContext) (ValidationResult
 //   - Trial / Subscription (time-limited): the high-water mark is enforced.
 //     A corrupt/tampered state file is FATAL (CodeStateIntegrityFailure); we
 //     never silently delete the state to bypass detection.
-//   - Lifetime (perpetual, time-independent): anti-rollback DOES NOT APPLY.
-//     Their authorization decision is time-independent, so we neither read,
-//     write, nor reset the state file for a lifetime license. A clock rolled
-//     backward cannot deny a lifetime license here — this is BY DESIGN. Do NOT
-//     rely on this path to detect clock tampering for lifetime licenses.
+//   - Lifetime licenses skip the rollback store. They still require a
+//     working clock for checks such as issued_at, not_before, signature
+//     retirement and any required list's validity window.
 //
 // The load->check->save sequence is performed atomically under the store's
 // mutex via CheckAndSave, so concurrent validations cannot lose updates or
 // regress the high-water mark.
 func (m *Manager) checkAndPersistRollback(p *Payload, now time.Time) error {
 	if p.LicenseType == LicenseTypeLifetime {
-		// Lifetime licenses are immune to anti-rollback and must not create,
-		// touch, or reset the state file.
+		// Leave any existing rollback record untouched.
 		return nil
 	}
 	return m.rollback.CheckAndSave(now)
@@ -260,17 +258,14 @@ func (m *Manager) LoadAndValidate(path string, ctx ValidationContext) (Validatio
 	return m.Validate(data, ctx)
 }
 
-// Inspect verifies the signature and returns the decoded payload WITHOUT policy
-// validation (time/device/product). Intended for diagnostics/tooling only —
-// callers must not treat a successful Inspect as an authorization decision.
+// Inspect authenticates a license under the manager's signature policy
+// without checking product, device, revocation or entitlement validity.
+// Use [Manager.Validate] for an authorization decision.
 //
-// Without retirement deadlines, if trusted time is unavailable Inspect uses the
-// local wall clock (time.Now) purely to obtain a timestamp for key-window
-// checks during signature verification. This degradation is acceptable ONLY
-// because Inspect is diagnostic and never grants authorization. Do NOT copy
-// this fallback into any authorization path — Validate must fail-closed
-// (CodeClockRollback) when trusted time is unavailable rather than trust the
-// local clock.
+// Key windows use signed issuance time. If trusted time is unavailable,
+// Inspect fails when a retirement deadline is configured. Otherwise it
+// can use the local clock for diagnostics. Validate always requires its
+// configured clock to succeed.
 func (m *Manager) Inspect(data []byte) (*Payload, error) {
 	now, err := m.clock.Now()
 	if err != nil {
@@ -346,13 +341,11 @@ func (m *Manager) InvalidateCache() {
 	m.mu.Unlock()
 }
 
-// GetDeviceRequestCode computes this device's human-friendly application/request
-// code for the given product namespace, delegating to pkg/fingerprint. It uses
-// the recommended default fingerprint scheme (v2), which is resilient to
-// secondary hardware components appearing or disappearing. It is a convenience
-// so callers can surface an activation code without importing the fingerprint
-// package directly. It returns fingerprint.ErrInsufficientInfo when no stable
-// hardware identifier is available.
+// GetDeviceRequestCode computes a request code for the product namespace
+// using the default fingerprint scheme (v2), independent of the signature
+// protocol. Secondary hardware changes preserve the code while the selected
+// primary identifier stays the same. It returns fingerprint.ErrInsufficientInfo
+// when no stable hardware identifier is available.
 func (m *Manager) GetDeviceRequestCode(productNamespace string) (string, error) {
 	return fingerprint.RequestCodeDefault(productNamespace)
 }

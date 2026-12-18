@@ -18,9 +18,11 @@ type ValidationContext struct {
 	// "fp:v2:sha256:..."). Required when the license binds to devices
 	// (mode != none).
 	DeviceFingerprint string
-	// Revocation, if set, is consulted for license_id revocation.
+	// Revocation overrides the provider set by [WithRevocation] for this call.
+	// It remains subject to the manager's required-list policy.
 	Revocation RevocationProvider
-	// ClockSkew tolerated in time comparisons (defaults to DefaultClockSkew).
+	// ClockSkew is the tolerance for license time checks. Non-positive values
+	// use the manager's configured tolerance. Migration checks use zero skew.
 	ClockSkew time.Duration
 }
 

@@ -7,8 +7,7 @@ import (
 	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
-// Signer signs canonical payloads with an Ed25519 private key. The private key
-// stays in memory here and is never exposed to callers or logs.
+// Signer handles legacy Ed25519 signing. DocumentSigner supports all suites.
 type Signer struct {
 	keyID string
 	priv  ed25519.PrivateKey
@@ -28,11 +27,8 @@ func NewSigner(keyID string, priv ed25519.PrivateKey) (*Signer, error) {
 	return &Signer{keyID: keyID, priv: priv}, nil
 }
 
-// SignPayload canonicalizes and signs a license payload, returning an envelope.
-// It sets payload.KeyID to the signer's key_id and payload.SchemaVersion to the
-// supported version, then runs full issuance validation (ValidateForIssue)
-// before signing so a structurally invalid license can never be signed via this
-// path. This matches BuildPayload's contract that full validation runs here.
+// SignPayload sets the key ID in place and fills the schema version if zero.
+// It validates and signs the canonical payload for a v2 Ed25519 envelope.
 func (s *Signer) SignPayload(p *license.Payload) (*license.Envelope, error) {
 	if s == nil {
 		return nil, fmt.Errorf("issuer: nil signer")
@@ -55,15 +51,14 @@ func (s *Signer) SignPayload(p *license.Payload) (*license.Envelope, error) {
 	return license.NewEnvelope(license.AlgorithmEd25519, s.keyID, canonical, sig), nil
 }
 
-// SignCanonical signs arbitrary canonical bytes WITHOUT any domain-separation
-// prefix. It is retained for the legacy v1 revocation path (see revoke.go);
-// new revocation signing uses the v2 domain via BuildRevocationListV2.
+// SignCanonical signs bare bytes only for legacy schema 1 revocations.
+// V2 and v3 revocations have separate signing domains.
 func (s *Signer) SignCanonical(canonical []byte) []byte {
 	return ed25519.Sign(s.priv, canonical)
 }
 
 // SignLicenseBytes signs caller-provided license payload bytes using the
-// license signing domain, matching what the client verifier checks. It exists
+// v2 license signing domain, matching what the client verifier checks. It exists
 // for advanced issuers and tests that need to sign bytes that are not
 // necessarily canonical (e.g. to exercise the client's canonical-equality
 // rejection). Normal issuance should use SignPayload.

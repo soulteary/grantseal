@@ -8,7 +8,7 @@ type Config struct {
 	ProductID         string               // Expected product_id.
 	Version           string               // Running version, required for version-constrained licenses.
 	KeyID             string               // ID of the trusted issuer key.
-	PublicKey         string               // Encoded verification key, including its v3 suite tag.
+	PublicKey         string               // Public key encoded by EncodePublicKey.
 	DeviceFingerprint string               // Required for device-bound licenses.
 	Revocation        RevocationProvider   // Optional revocation source.
 	EditionFeatures   map[Edition][]string // Optional overrides, as described by WithEditionFeatures.
@@ -21,7 +21,9 @@ func VerifyFile(path string, cfg Config) (ValidationResult, error) {
 	return VerifyFileWithPolicy(path, cfg, SignaturePolicy{Mode: DefaultPolicyMode})
 }
 
-// VerifyFileWithPolicy accepts a typed public key and an explicit trusted policy.
+// VerifyFileWithPolicy verifies a file under an explicit trusted policy.
+// Use a tagged v3 public key or, for policies permitting legacy Ed25519,
+// an untagged Base64URL public key.
 func VerifyFileWithPolicy(path string, cfg Config, policy SignaturePolicy) (ValidationResult, error) {
 	ring := NewKeyRing()
 	err := ring.AddEncodedKey(KeyEntry{KeyID: cfg.KeyID, Enabled: true}, cfg.PublicKey)

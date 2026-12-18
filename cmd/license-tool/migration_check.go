@@ -24,8 +24,8 @@ func cmdCheckMigration(args []string, stdout, stderr io.Writer) error {
 	mode := policyFlag(fs)
 	var ctx license.ValidationContext
 	fs.StringVar(&ctx.ProductID, "product", "", "expected product ID (required)")
-	fs.StringVar(&ctx.ProductVersion, "version", "", "running product version")
-	fs.StringVar(&ctx.DeviceFingerprint, "device", "", "actual device fingerprint")
+	fs.StringVar(&ctx.ProductVersion, "version", "", "running product version (required for version-constrained licenses)")
+	fs.StringVar(&ctx.DeviceFingerprint, "device", "", "actual device fingerprint (required for device-bound licenses)")
 	asJSON := fs.Bool("json", false, "print a machine-readable acceptance report")
 	fail := func(err error) error { return commandError(stdout, *asJSON, err) }
 	if err := parseFlags(fs, args); err != nil {

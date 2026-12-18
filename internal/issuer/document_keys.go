@@ -61,8 +61,8 @@ func checkV3Key(alg license.Algorithm, id string) error {
 
 const privatePrefix = "grantseal-private-v3:"
 
-// GenerateKeyFiles creates a fresh key pair for exactly alg. Each PQ seed
-// carries a type tag because several different algorithms use 32-byte seeds.
+// GenerateKeyFiles creates a key pair for the requested suite. A v3 file
+// has one suite tag, including for hybrid keys with two independent seeds.
 func GenerateKeyFiles(alg license.Algorithm, keyID, dir string, force bool) (string, string, error) {
 	if alg == license.AlgorithmEd25519 {
 		kp, err := GenerateKeyPair(keyID)
@@ -97,8 +97,9 @@ func GenerateKeyFiles(alg license.Algorithm, keyID, dir string, force bool) (str
 	return writeKeyFiles(dir, keyID, force, private, public, verify)
 }
 
-// NewDocumentSigner imports a raw seed from a trusted issuer. For on-disk
-// secret material use LoadDocumentSigner so the file's type is checked too.
+// NewDocumentSigner imports one raw 32-byte seed or, for the hybrid suite,
+// the ML-DSA-65 seed followed by the independent Ed25519 seed. For key files
+// use LoadDocumentSigner to check the format against the requested suite.
 func NewDocumentSigner(alg license.Algorithm, keyID string, seed []byte) (*DocumentSigner, error) {
 	if alg == license.AlgorithmEd25519 {
 		if len(seed) != ed25519.SeedSize {

@@ -39,6 +39,41 @@ func TestAlgorithmCatalog(t *testing.T) {
 	}
 }
 
+func TestSignatureSuiteHelp(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		want    []string
+		reject  string
+	}{
+		{"keygen", []string{"ml-dsa-65 (default)"}, "ed25519 (default)"},
+		{"verify", []string{"legacy-compatible", "default require-post-quantum"}, "default legacy-only"},
+		{"migrate", []string{"required target suite"}, "ml-dsa-65 (default)"},
+		{"migrate-check", []string{
+			"default require-post-quantum", "require-hybrid",
+			"paired with -min-revocation-sequence (required)",
+			"paired with -revocation-list-id (required)",
+		}, "legacy-"},
+		{"inspect", []string{"entitlements", "default require-post-quantum"}, ""},
+		{"renew", []string{"Must match the original suite"}, ""},
+		{"revoke-list", []string{"-algorithm ed25519", "rejected by CLI verify"}, ""},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			_, help, code := runCLI(tc.command, "-h")
+			if code != exitOK {
+				t.Fatalf("-h exited with %d: %s", code, help)
+			}
+			if tc.reject != "" && strings.Contains(help, tc.reject) {
+				t.Errorf("unexpected %q in help: %s", tc.reject, help)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(help, want) {
+					t.Errorf("missing %q in help: %s", want, help)
+				}
+			}
+		})
+	}
+}
+
 func makeCLIKeys(t *testing.T, dir, id, name string) (string, string) {
 	t.Helper()
 	priv, pub := filepath.Join(dir, id+"-private.key"), filepath.Join(dir, id+"-public.key")

@@ -17,7 +17,7 @@ func cmdKeygen(args []string, stdout, stderr io.Writer) error {
 	asJSON := fs.Bool("json", false, "print the public key and file paths as JSON")
 	keyID := fs.String("key-id", "", "key identifier (required)")
 	outDir := fs.String("out-dir", "./keys", "output directory for key files")
-	force := fs.Bool("force", false, "overwrite an existing private key file")
+	force := fs.Bool("force", false, "allow replacement of existing private and public key files")
 	if err := parseFlags(fs, args); err != nil {
 		return commandError(stdout, *asJSON, err)
 	}

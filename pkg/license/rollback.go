@@ -29,17 +29,13 @@ type rollbackMACInput struct {
 	LastVerifiedAt  time.Time `json:"last_verified_at"`
 }
 
-// RollbackStore persists and integrity-checks RollbackState on disk. The HMAC
-// key should be derived from a built-in secret combined with a device
-// fingerprint so the state cannot be transplanted between machines.
+// RollbackStore persists and integrity-checks [RollbackState] on disk.
+// A device-specific HMAC key limits copying between machines. Anyone who
+// recovers the key, including one derived from an embedded secret and a
+// public fingerprint, can forge the record.
 //
-// SCOPE: the HMAC tag is TAMPER-EVIDENT against ordinary file modification, not
-// secure local secret storage. The built-in secret ships inside the client
-// binary, so a local high-privilege attacker who reverse-engineers the binary
-// can recover the secret, combine it with the device fingerprint, and forge a
-// valid tag. Binding to a device fingerprint prevents casual transplant/replay
-// of a state file between machines; it does NOT make the tag cryptographically
-// impossible to forge. That adversary is out of scope (see SECURITY).
+// An intact older record still has a valid MAC. Detecting a full snapshot
+// restore requires trusted state outside the restored storage.
 //
 // SINGLE-PROCESS WRITER: it is safe for concurrent use within a single process
 // — every load/check/save sequence is serialized under a shared per-path mutex

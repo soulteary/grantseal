@@ -10,8 +10,8 @@ import (
 	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
-// cmdLint runs the same checks as issue without reading a private key or
-// producing a license. Warnings describe configurations accepted by v2.
+// cmdLint checks issue configuration and the size limit for the selected
+// signing suite without loading a private key or producing a license.
 func cmdLint(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("lint", flag.ContinueOnError)
 	fs.SetOutput(stderr)

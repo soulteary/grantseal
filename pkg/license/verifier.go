@@ -6,16 +6,10 @@ import (
 	"time"
 )
 
-// Verifier checks a license envelope against a KeyRing. It verifies that:
-//   - Verify accepts only frozen v2, VerifyDocument uses a trusted suite policy,
-//   - the key_id resolves to an enabled, non-revoked, in-window public key,
-//   - the signature covers the exact canonical payload bytes,
-//   - the payload's embedded key_id matches the envelope key_id.
-//
-// It performs no time/device/product policy checks — that is the validator's
-// job. The verifier is fail-closed: it returns a stable error on every
-// supported entry point instead of panicking (continuously fuzz/race verified
-// in CI).
+// Verifier authenticates a license against a [KeyRing]. It checks the
+// signature, canonical payload, matching key IDs and the signing key's
+// validity at the signed issuance time. Use [Manager.Validate] to check
+// entitlements, validity dates, revocations, product and device binding.
 type Verifier struct {
 	ring *KeyRing
 }
@@ -32,8 +26,10 @@ type VerifyResult struct {
 	Canonical []byte
 }
 
-// Verify validates the envelope signature and returns the decoded payload on
-// success. The signed IssuedAt selects the key window. The time argument is retained for compatibility.
+// Verify checks a protocol v2 Ed25519 license. Calling this low-level
+// method explicitly selects the legacy format and bypasses [SignaturePolicy].
+// The now argument is retained for compatibility. For policy enforcement
+// use [Verifier.VerifyDocument] or [Manager.Validate].
 func (v *Verifier) Verify(env *Envelope, now time.Time) (*VerifyResult, error) {
 	if v == nil || v.ring == nil {
 		return nil, newError(CodeSignatureInvalid, "verifier not configured", nil)
@@ -77,8 +73,9 @@ func (v *Verifier) Verify(env *Envelope, now time.Time) (*VerifyResult, error) {
 	return v.verifiedPayload(canonical, env.KeyID, entry, false)
 }
 
-// VerifyDocument authenticates a license, but does not grant access. Apply
-// Manager.Validate for product, device, entitlement and freshness checks.
+// VerifyDocument authenticates a protocol v2 or v3 license under the
+// supplied policy. Suite retirement is evaluated at now. A zero policy
+// rejects every suite. Use [Manager.Validate] before granting access.
 func (v *Verifier) VerifyDocument(data []byte, now time.Time, policy SignaturePolicy) (*VerifyResult, error) {
 	if v == nil || v.ring == nil {
 		return nil, newError(CodeSignatureInvalid, "verifier not configured", nil)

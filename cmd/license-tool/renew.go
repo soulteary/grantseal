@@ -21,7 +21,7 @@ func cmdRenew(args []string, stdout, stderr io.Writer) error {
 	pub := fs.String("pubkey", "", "original public key file (required)")
 	key := fs.String("key", "", "renewal signing key file (required)")
 	keyID := fs.String("key-id", "", "renewal signing key ID (required)")
-	expires := fs.String("expires-at", "", "later expiry in RFC3339 (required)")
+	expires := fs.String("expires-at", "", "RFC3339 expiry later than both now and the original expiry (required)")
 	out := fs.String("out", "", "renewed license file (required)")
 	force := fs.Bool("force", false, "overwrite an existing output file")
 	if err := parseFlags(fs, args); err != nil {

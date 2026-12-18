@@ -26,7 +26,7 @@ func cmdDiff(args []string, stdout, stderr io.Writer) error {
 	pub := fs.String("pubkey", "", "public key file for the original license (required)")
 	newPub := fs.String("new-pubkey", "", "public key file for the new license (defaults to -pubkey)")
 	mode := policyFlag(fs)
-	jsonOut := fs.Bool("json", false, "emit changed payload fields as JSON")
+	jsonOut := fs.Bool("json", false, "report changes to claims, protocol version and signature algorithm as JSON")
 	if err := parseFlags(fs, args); err != nil {
 		return commandError(stdout, *jsonOut, err)
 	}
@@ -101,7 +101,7 @@ func verifiedFields(path, pub string, policy license.SignaturePolicy) (map[strin
 	if err := json.Unmarshal(v.Canonical, &fields); err != nil {
 		return nil, err
 	}
-	// Include the authenticated envelope as well as the unchanged v2 claims.
+	// Compare protocol and suite separately from the shared schema 2 claims.
 	fields["protocol_version"] = json.RawMessage(fmt.Sprintf("%d", info.ProtocolVersion))
 	fields["algorithm"] = json.RawMessage(fmt.Sprintf("%q", info.Algorithm))
 	return fields, nil

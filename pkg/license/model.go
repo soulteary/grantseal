@@ -7,20 +7,15 @@ import (
 	"github.com/soulteary/grantseal/v2/pkg/fingerprint"
 )
 
-// LicenseSchemaVersion is the only license payload schema version this build
-// understands. Unknown schema versions are rejected (no silent downgrade).
-// v2 pairs with the grantseal/license/v2 signing domain: legacy v1 payloads
-// are rejected as CodeUnsupportedSchema (a breaking, one-time clean upgrade).
-//
-// FROZEN PROTOCOL CONSTANT: this is a wire-visible value. See the normative,
-// frozen v2 spec at docs/enUS/protocol-v2.md (docs/zhCN/protocol-v2.md).
-// Changing it is a breaking wire change requiring a MAJOR bump + migration.
+// LicenseSchemaVersion identifies the license claims carried by both
+// protocol v2 and protocol v3. It is independent of the envelope and Go
+// module versions. Changing this frozen value breaks wire compatibility.
 const LicenseSchemaVersion = 2
 
-// RevocationSchemaVersion is the current revocation-list schema version. v2 adds
-// replay-resistance metadata (list_id, sequence, expires_at) over the legacy v1
-// shape. v1 lists are rejected by default and only accepted via an explicit
-// RevocationPolicy.AllowLegacyV1 opt-in (see revocation.go).
+// RevocationSchemaVersion identifies the revocation claims shared by both
+// envelope protocols. Schema 2 adds list_id, sequence and expires_at.
+// Only the legacy Ed25519 path can opt into schema 1 with
+// [RevocationPolicy.AllowLegacyV1Revocation].
 const RevocationSchemaVersion = 2
 
 // SchemaVersion is a deprecated alias of LicenseSchemaVersion, retained so
@@ -66,29 +61,18 @@ type Algorithm string
 
 const AlgorithmEd25519 Algorithm = "Ed25519"
 
-// Signing domain-separation prefixes. The signature covers the prefix followed
-// by the canonical payload bytes, so a signature produced for one artifact
-// class (license) can never be replayed as another (revocation), even if an
-// attacker could coerce identical canonical bytes. Changing a prefix is a
-// breaking protocol change (a fresh signing domain), which is intentional: this
-// build performs a one-time clean upgrade and does not accept unprefixed
-// (pre-domain-separation) signatures.
-//
-// FROZEN PROTOCOL CONSTANTS: these prefixes are part of the signed bytes and
-// thus wire-visible. See the normative, frozen v2 spec at
-// docs/enUS/protocol-v2.md (docs/zhCN/protocol-v2.md) §5-§6. Changing either
-// prefix is a breaking wire change requiring a MAJOR bump + migration.
+// Frozen protocol v2 signing domains. The prefix, including its final NUL,
+// binds the canonical bytes to the artifact type. Changing either prefix
+// breaks wire compatibility. See docs/enUS/protocol-v2.md sections 5 and 6.
+// Protocol v3 uses [V3SigningInput].
 const (
-	// LicenseSigningDomain is prepended to canonical license payload bytes
-	// before signing/verification (schema v2).
+	// LicenseSigningDomain is the protocol v2 license prefix.
 	LicenseSigningDomain = "grantseal/license/v2\x00"
-	// RevocationSigningDomain is prepended to canonical revocation payload
-	// bytes before signing/verification (schema v2).
+	// RevocationSigningDomain is the protocol v2 revocation prefix.
 	RevocationSigningDomain = "grantseal/revocation/v2\x00"
 )
 
-// licenseSigningInput returns the exact byte sequence signed/verified for a
-// license: the license signing-domain prefix followed by the canonical bytes.
+// licenseSigningInput builds the protocol v2 license signature input.
 func licenseSigningInput(canonical []byte) []byte {
 	out := make([]byte, 0, len(LicenseSigningDomain)+len(canonical))
 	out = append(out, LicenseSigningDomain...)
@@ -96,9 +80,7 @@ func licenseSigningInput(canonical []byte) []byte {
 	return out
 }
 
-// revocationSigningInput returns the exact byte sequence signed/verified for a
-// revocation list: the revocation signing-domain prefix followed by canonical
-// bytes.
+// revocationSigningInput builds the protocol v2 revocation signature input.
 func revocationSigningInput(canonical []byte) []byte {
 	out := make([]byte, 0, len(RevocationSigningDomain)+len(canonical))
 	out = append(out, RevocationSigningDomain...)
@@ -106,15 +88,12 @@ func revocationSigningInput(canonical []byte) []byte {
 	return out
 }
 
-// LicenseSigningInput returns the exact bytes an issuer must sign (and the
-// client verifies) for a license: the license signing-domain prefix followed
-// by the canonical payload bytes. Exposed so the issuer package can produce
-// domain-separated signatures without duplicating the prefix.
+// LicenseSigningInput prepends the protocol v2 license domain to the
+// canonical payload. For protocol v3 use [V3SigningInput].
 func LicenseSigningInput(canonical []byte) []byte { return licenseSigningInput(canonical) }
 
-// RevocationSigningInput returns the exact bytes an issuer must sign (and the
-// client verifies) for a revocation list (schema v2): the revocation
-// signing-domain prefix followed by the canonical payload bytes.
+// RevocationSigningInput prepends the protocol v2 revocation domain to
+// the canonical list. For protocol v3 use [V3SigningInput].
 func RevocationSigningInput(canonical []byte) []byte { return revocationSigningInput(canonical) }
 
 // Valid reports whether the algorithm is the value supported by the frozen v2 grammar.
@@ -207,8 +186,8 @@ type VersionConstraint struct {
 	CoveredMaxVersion string `json:"covered_max_version,omitempty"`
 }
 
-// Payload is the signed license body. Field order here is irrelevant; the
-// canonical form (canonical.go) is what gets signed.
+// Payload holds the signed claims common to both envelope protocols.
+// The signing input includes their canonical encoding, independent of field order.
 type Payload struct {
 	SchemaVersion     int               `json:"schema_version"`
 	LicenseID         string            `json:"license_id"`

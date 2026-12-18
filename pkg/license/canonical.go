@@ -6,16 +6,10 @@ import (
 	"sort"
 )
 
-// CanonicalBytes returns the deterministic, sorted-key JSON encoding of the
-// payload. This exact byte sequence is what gets signed and verified, so it
-// MUST be stable regardless of Go map iteration order or struct field order.
-//
-// Determinism is achieved by:
-//   - marshaling into a generic value tree,
-//   - recursively sorting every object's keys,
-//   - re-encoding with HTML escaping disabled and no extra whitespace.
-//
-// The signature covers this complete canonical payload (security red line).
+// CanonicalBytes returns deterministic JSON with sorted object keys,
+// HTML escaping disabled and no insignificant whitespace. The complete
+// encoding is the payload portion of [LicenseSigningInput] for protocol v2
+// or [V3SigningInput] for protocol v3.
 func CanonicalBytes(p *Payload) ([]byte, error) {
 	if p == nil {
 		return nil, newError(CodeMalformed, "nil payload", nil)

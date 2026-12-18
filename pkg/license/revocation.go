@@ -12,28 +12,22 @@ import (
 	"time"
 )
 
-// RevocationProvider reports whether a given license_id has been revoked. It is
-// consulted during validation; a nil provider means "nothing revoked".
+// RevocationProvider reports whether a license ID has been revoked.
+// With no provider, [Manager.Validate] skips membership checks by default
+// and fails if [WithRequiredRevocation] requires a list.
 type RevocationProvider interface {
 	IsRevoked(licenseID string) bool
 }
 
-// RevocationList is the signed body of an offline revocation list. It is
-// authenticated exactly like a license: canonicalized, signed with the issuer's
-// selected signing key (revocation domain), and verified client-side
-// against the KeyRing.
+// RevocationList holds the signed claims of an offline revocation list.
+// Both envelope protocols can carry schema 2. ListID identifies a publication
+// stream, Sequence increases with each update and ExpiresAt bounds freshness.
 //
-// Schema v2 adds replay-resistance metadata over the legacy v1 shape:
-//   - Sequence: a monotonically increasing publication counter. Clients keep a
-//     local high-water mark and reject any list with a lower sequence (replay).
-//   - ExpiresAt: the instant after which this distribution is considered too
-//     stale to trust (defense against indefinitely serving an old list).
-//   - ListID: a stable identifier for the logical list, allowing multiple
-//     independent lists to keep separate high-water marks.
-//
-// v1 lists (SchemaVersion == 1, no sequence/expires_at) are rejected by default
-// and only accepted via RevocationPolicy.AllowLegacyV1 (or, more legibly, the
-// RevocationPolicy.AllowLegacyV1Revocation helper).
+// Configure [RevocationPolicy.StateStore] to remember the highest accepted
+// sequence across loads. Use [RevocationPolicy.WithList] to pin a list and
+// sequence floor when loading and [WithRequiredRevocation] to enforce them
+// and recheck freshness on each validation. Schema 1 lacks these protections
+// and requires explicit legacy settings.
 type RevocationList struct {
 	SchemaVersion int        `json:"schema_version"`
 	ListID        string     `json:"list_id,omitempty"`
@@ -44,7 +38,8 @@ type RevocationList struct {
 	RevokedIDs    []string   `json:"revoked_license_ids"`
 }
 
-// RevocationEnvelope wraps a signed revocation list on the wire.
+// RevocationEnvelope holds a legacy Ed25519 revocation list.
+// Protocol v3 uses [EnvelopeV3] with [PurposeRevocation].
 type RevocationEnvelope struct {
 	Algorithm Algorithm `json:"algorithm"`
 	KeyID     string    `json:"key_id"`
@@ -116,7 +111,8 @@ func canonicalRevocation(rl *RevocationList) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// ParseRevocationEnvelope decodes a revocation envelope from JSON.
+// ParseRevocationEnvelope decodes a legacy Ed25519 envelope without verifying
+// its signature. Use [LoadRevocationList] for the default v3 policy.
 func ParseRevocationEnvelope(data []byte) (*RevocationEnvelope, error) {
 	if len(data) == 0 {
 		return nil, newError(CodeMalformed, "empty revocation data", nil)
@@ -134,12 +130,12 @@ func ParseRevocationEnvelope(data []byte) (*RevocationEnvelope, error) {
 	return &env, nil
 }
 
-// RevocationPolicy configures how a revocation list is accepted. The zero value
-// is safe and strict: v2 freshness (issued_at/expires_at) is enforced, v1 lists
-// are rejected, and MaxAge/ClockSkew fall back to sane defaults.
+// RevocationPolicy configures list acceptance at load time. The zero value
+// requires fresh schema-2 claims with [DefaultClockSkew]. It sets no MaxAge,
+// list identity, sequence floor or persistent replay state.
 type RevocationPolicy struct {
-	// ClockSkew tolerates minor clock drift when checking issued_at/expires_at.
-	// Non-positive uses DefaultClockSkew.
+	// ClockSkew allows drift for unpinned lists. Non-positive values use
+	// DefaultClockSkew. WithList requires exact boundaries when checking freshness.
 	ClockSkew time.Duration
 	// MaxAge, when > 0, additionally rejects a list whose issued_at is older
 	// than now-MaxAge even if it has not reached expires_at. Zero disables the
@@ -153,21 +149,12 @@ type RevocationPolicy struct {
 	// Ed25519 via LoadRevocationListWithSignaturePolicy. Prefer the
 	// AllowLegacyV1Revocation constructor helper for a self-documenting call site.
 	AllowLegacyV1 bool
-	// RequireFresh reports whether the v2 issued_at/expires_at freshness window
-	// is enforced. The production default is true, and the zero value of
-	// RevocationPolicy resolves to true, so freshness is enforced unless a caller
-	// explicitly relaxes it via WithoutFreshness (e.g. offline replay of an
-	// archived list). Setting this field to false directly is fail-closed and
-	// does NOT by itself disable freshness — use WithoutFreshness for the
-	// deliberate opt-out, which also sets this field to false so it mirrors the
-	// resolved value. Relaxing freshness never disables signature authenticity or
-	// anti-replay state checks.
+	// RequireFresh is retained for compatibility. Freshness is enforced
+	// even when this field is false. Only WithoutFreshness disables it,
+	// and assigning true afterwards does not undo that option.
 	RequireFresh bool
 
-	// relaxFresh, when true, means the caller explicitly opted out of freshness.
-	// It exists because a plain bool cannot distinguish "unset" (which must
-	// resolve to the strict default true) from "explicitly false"; the exported
-	// RequireFresh field mirrors the resolved value.
+	// relaxFresh distinguishes an explicit opt-out from the zero value.
 	relaxFresh bool
 
 	// Distinguish omitted list restrictions from explicitly invalid ones.
@@ -213,19 +200,15 @@ func (p RevocationPolicy) skew() time.Duration {
 	return DefaultClockSkew
 }
 
-// requireFresh resolves whether the v2 freshness window must be enforced. It is
-// fail-closed: freshness is required unless the caller explicitly relaxed it via
-// RevocationPolicy{RequireFresh: false, ...} routed through a relaxing helper, so
-// the zero value and any policy that does not touch freshness stays strict.
+// requireFresh checks the explicit opt-out so the zero value stays strict.
 func (p RevocationPolicy) requireFresh() bool {
 	return !p.relaxFresh
 }
 
-// AllowLegacyV1Revocation returns a copy of the policy that opts INTO accepting
-// legacy v1 revocation lists (no sequence/expires_at, no replay resistance).
-// This is the self-documenting equivalent of setting RevocationPolicy.AllowLegacyV1
-// to true, intended for explicit migration windows. It is fail-closed by
-// default. It cannot relax the signature policy.
+// AllowLegacyV1Revocation opts into schema 1, which has no freshness or
+// replay checks. [LoadRevocationListWithSignaturePolicy] also requires a
+// policy permitting Ed25519, no minimum protocol version and no list pin.
+// [WithRequiredRevocation] always rejects schema 1.
 func (p RevocationPolicy) AllowLegacyV1Revocation() RevocationPolicy {
 	p.AllowLegacyV1 = true
 	return p
@@ -364,11 +347,11 @@ func LoadRevocationList(ring *KeyRing, data []byte, now time.Time) (RevocationPr
 //     unconditionally regardless of freshness): non-empty list_id, sequence > 0,
 //     non-zero issued_at, non-nil expires_at, expires_at after issued_at.
 //   - WithList requires the configured list ID and a sequence at or above
-//     the configured floor, even on first installation. Its freshness
-//     window is strictly [issued_at, expires_at), without skew.
-//   - When freshness is required (default; relaxable via WithoutFreshness):
-//     issued_at <= now + skew (not from the future); now <= expires_at + skew
-//     (not expired); and, when MaxAge > 0, issued_at >= now - MaxAge.
+//     the configured floor, even on first installation.
+//   - Freshness checks apply unless disabled by WithoutFreshness. Pinned
+//     lists must satisfy issued_at <= now < expires_at without skew. Other
+//     lists permit skew at both boundaries. A positive MaxAge limits the
+//     age of either kind of list when freshness checks are enabled.
 //   - With a StateStore: sequence >= stored high-water; a reused sequence must
 //     carry the same payload digest; on success the high-water mark is advanced.
 //
@@ -378,8 +361,11 @@ func LoadRevocationListWithPolicy(ring *KeyRing, data []byte, now time.Time, pol
 	return LoadRevocationListWithSignaturePolicy(ring, data, now, pol, SignaturePolicy{Mode: DefaultPolicyMode})
 }
 
-// LoadRevocationListWithSignaturePolicy authenticates both the suite and
-// purpose before advancing the existing list's replay high-water mark.
+// LoadRevocationListWithSignaturePolicy verifies the list under explicit
+// signature and revocation policies. Protocol v3 checks the signing key's
+// window at the signed issuance time. Legacy Ed25519 checks it at now.
+// Suite retirement uses now for both protocols. Replay state advances only
+// for accepted schema-2 lists with a configured state store.
 func LoadRevocationListWithSignaturePolicy(ring *KeyRing, data []byte, now time.Time, pol RevocationPolicy, policy SignaturePolicy) (RevocationProvider, error) {
 	if ring == nil {
 		return nil, newError(CodeKeyUnknown, "missing revocation key ring", nil)

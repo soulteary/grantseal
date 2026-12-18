@@ -18,6 +18,8 @@ func algorithmFlag(fs *flag.FlagSet) *license.Algorithm {
 	if fs.Name() == "migrate" {
 		algorithm = ""
 		help = "required target suite: ml-dsa-44, ml-dsa-65, ml-dsa-87 or hybrid"
+	} else if fs.Name() == "renew" {
+		help += ". Must match the original suite"
 	}
 	selected := false
 	fs.Func("algorithm", help, func(value string) error {
@@ -45,7 +47,11 @@ type policySelection struct {
 func policyFlag(fs *flag.FlagSet) *policySelection {
 	selection := policySelection{name: string(license.DefaultPolicyMode)}
 	selected := false
-	fs.Func("policy", "signature policy: legacy-only, legacy-compatible, require-post-quantum or require-hybrid (default "+selection.name+")", func(value string) error {
+	choices := "legacy-only, legacy-compatible, require-post-quantum or require-hybrid"
+	if fs.Name() == "migrate-check" {
+		choices = "require-post-quantum or require-hybrid"
+	}
+	fs.Func("policy", "signature policy: "+choices+" (default "+selection.name+")", func(value string) error {
 		if selected {
 			return usageErrorf("choose only one -policy or -policy-file")
 		}

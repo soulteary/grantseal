@@ -1,9 +1,7 @@
-// Package issuer contains the PRIVATE, issuer-side license logic: key
-// generation, signing, license issuance and revocation-list creation.
-//
-// It lives under internal/ so that client code (which imports pkg/license and
-// pkg/fingerprint) CANNOT import it. Private keys and signing logic never reach
-// a client binary. Private keys must never be committed, logged, or embedded.
+// Package issuer handles private keys, license issuance and revocation signing.
+// Go restricts imports of this internal package to the parent source tree.
+// The public verification SDK does not import it. Keep signing keys out of
+// client applications, source control and logs.
 package issuer
 
 import (
@@ -63,33 +61,14 @@ func (kp *KeyPair) privateKeyBase64() string {
 }
 
 // WriteKeyFiles writes the private key (0600) and public key (0644) to disk.
-// It refuses to overwrite either existing target file unless `force` is set,
-// and verifies the private file lands with restrictive permissions.
+// It checks both paths before writing, refuses existing files unless force
+// is set, and reapplies 0600 to the committed private key.
 //
-// Durability & failure semantics. Both key files are first fully staged to
-// sibling temp files in their own directory (data written, chmod, fsync,
-// close) so that no failure while producing the bytes ever touches an existing
-// target. Before committing, the staged private key is reloaded from disk, its
-// public counterpart derived, and compared byte-for-byte with the staged
-// public key, guaranteeing the two committed files are a matching pair.
-//
-// Two ordinary files on disk cannot give a true cross-file atomic transaction
-// (there is no filesystem primitive to rename two files as one unit). This
-// function therefore does NOT claim absolute atomicity. Instead it provides
-// staging + a recoverable commit with a private-key-first bias:
-//
-//   - no-force: both targets are checked up front; if either already exists no
-//     file is created or modified at all.
-//   - force: any existing targets are first moved aside to same-directory
-//     backups; the staged private key is committed first, then the staged
-//     public key; if any commit step fails we make a best effort to restore the
-//     previous private and public key from backup. A public-key commit failure
-//     must NEVER delete an existing or already-committed private key: when only
-//     one file can survive we keep the valid private key.
-//
-// On success the temp files and backups are removed. On failure we still make a
-// best effort to clean up our own staged temp/backup files, but we never delete
-// a target file we cannot confidently attribute to this call.
+// Staging writes and syncs both files in the target directory, then checks
+// the public key against the staged private key before replacing either file.
+// The two renames are separate. If the public rename fails, the new private
+// key stays in place and the public file may be stale or missing. After an
+// error, check the pair before distributing a public key.
 func (kp *KeyPair) WriteKeyFiles(dir string, force bool) (privPath, pubPath string, err error) {
 	return writeKeyFiles(dir, kp.KeyID, force, kp.privateKeyBase64(), kp.PublicKeyBase64(), verifyStagedPair)
 }
@@ -103,7 +82,7 @@ func writeKeyFiles(dir, keyID string, force bool, private, public string, verify
 	privPath = filepath.Join(dir, keyID+"-private.key")
 	pubPath = filepath.Join(dir, keyID+"-public.key")
 
-	// No-force contract: never modify anything if either target exists.
+	// Check for existing targets before staging without force.
 	if !force {
 		if _, statErr := os.Stat(privPath); statErr == nil {
 			return "", "", fmt.Errorf("issuer: refusing to overwrite existing file %q (use force)", privPath)
@@ -141,7 +120,7 @@ func writeKeyFiles(dir, keyID string, force bool, private, public string, verify
 		return "", "", err
 	}
 
-	// Enforce 0600 on the committed private key in case umask relaxed it.
+	// Reapply 0600 to the committed private key.
 	if err := os.Chmod(privPath, 0o600); err != nil {
 		return "", "", fmt.Errorf("issuer: chmod private key: %w", err)
 	}
@@ -205,25 +184,11 @@ func verifyStagedPair(privTmp, pubTmp string) error {
 	return nil
 }
 
-// commitStagedKeyFiles moves the staged temp files into place using a
-// recoverable, private-key-first commit order:
-//
-//  1. Back up any existing target files to same-directory siblings.
-//  2. Rename the staged private key into place; on failure restore backups.
-//  3. Rename the staged public key into place; on failure restore the public
-//     backup only, leaving the freshly committed private key intact (we never
-//     delete a valid private key because the public commit failed).
-//
-// Recovery never leaves a mismatched pair on disk. If a step fails before the
-// new public key is renamed, we restore the previous private+public pair. Once
-// BOTH new files are renamed into place they already form a matching pair, so a
-// subsequent directory-fsync failure keeps that new pair (durability is
-// uncertain, but coherence is preserved) rather than reverting the public key
-// and stranding "new private + old public".
-//
-// After a successful private-key rename the caller must not remove privTmp
-// (it no longer exists under that name); the outer deferred cleanup tolerates a
-// missing file. On success the backups are removed.
+// commitStagedKeyFiles backs up existing targets and commits the private key
+// first. Until its directory sync succeeds, recovery tries to restore both
+// originals. A subsequent public rename failure preserves the new private key
+// and attempts to restore only the previous public key. If the final sync
+// fails, both new files remain in place but their durability is uncertain.
 func commitStagedKeyFiles(dir, privTmp, pubTmp, privPath, pubPath string) error {
 	privBak, err := backupExisting(dir, privPath)
 	if err != nil {
@@ -250,23 +215,15 @@ func commitStagedKeyFiles(dir, privTmp, pubTmp, privPath, pubPath string) error 
 		return fmt.Errorf("issuer: sync dir after private key: %w", err)
 	}
 
-	// Commit the public key. On failure keep the new private key (do NOT delete
-	// it) and only restore the previous public key so the private key is never
-	// lost because its public counterpart failed to land. The new private key
-	// is already safely committed, so its stale backup can be discarded.
+	// On failure the public file may no longer match the new private key.
 	if err := fsRename(pubTmp, pubPath); err != nil {
 		restoreBackup(pubBak, pubPath)
 		removeBackup(privBak)
 		return fmt.Errorf("issuer: commit public key: %w", err)
 	}
 	if err := fsyncDirIssuer(dir); err != nil {
-		// Both the new private AND new public key have already been renamed
-		// into place: on disk they are a matching pair. The only uncertainty is
-		// whether the directory entries are durable across a crash. Restoring
-		// the OLD public key here would leave "new private + old public", a
-		// mismatched pair that violates our invariant. Keep the coherent new
-		// pair intact and only discard the now-stale backups, then fail so the
-		// caller knows durability was not confirmed.
+		// Both new files are in place. Restoring only the old public key
+		// would break the pair.
 		removeBackup(pubBak)
 		removeBackup(privBak)
 		return fmt.Errorf("issuer: sync dir after public key: %w", err)
@@ -345,8 +302,8 @@ func fsyncDirIssuer(dir string) error {
 	return d.Close()
 }
 
-// LoadPrivateKey reads a Base64URL-encoded Ed25519 seed from a file and returns
-// the private key. It rejects world/group-readable files as a safety check.
+// LoadPrivateKey reads a Base64URL Ed25519 seed or full private key from a
+// regular file. Outside Windows it rejects any group or other permission bits.
 func LoadPrivateKey(path string) (ed25519.PrivateKey, error) {
 	data, err := readPrivateKeyFile(path)
 	if err != nil {
@@ -414,8 +371,7 @@ func DecodePrivateKey(encoded string) (ed25519.PrivateKey, error) {
 	}
 }
 
-// trimSpace removes surrounding whitespace/newlines without importing strings
-// twice (kept local to avoid pulling extra deps into intent).
+// trimSpace strips surrounding ASCII spaces, tabs and line breaks.
 func trimSpace(s string) string {
 	start, end := 0, len(s)
 	for start < end && isSpace(s[start]) {

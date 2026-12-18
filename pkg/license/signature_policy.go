@@ -66,7 +66,10 @@ func (a Algorithm) isV3() bool {
 	return false
 }
 
-// PolicyMode is a client choice. A document cannot enable compatibility.
+// PolicyMode specifies which signatures the client accepts. [LegacyOnly]
+// permits Ed25519 protocol v2, [LegacyCompatible] permits both protocols,
+// [RequirePostQuantum] permits all v3 suites, and [RequireHybrid] permits
+// only the composite suite. A signed document cannot change the mode.
 type PolicyMode string
 
 const (
@@ -84,9 +87,11 @@ const (
 	DefaultPolicyMode PolicyMode = RequirePostQuantum
 )
 
-// SignaturePolicy is an intersection of restrictions. Omitted allowlist means
-// all suites in Mode, but an explicit empty list permits none. RetireAt is an
-// exclusive cutoff on trusted verification time, not on a document's timestamp.
+// SignaturePolicy combines trusted client restrictions. A zero policy rejects
+// all signatures. A nil AllowedAlgorithms permits every suite allowed by Mode,
+// while an empty non-nil slice permits none. RetireAt excludes a suite at and
+// after its cutoff in trusted verification time. Retire the hybrid suite
+// separately from its standalone components.
 type SignaturePolicy struct {
 	Mode               PolicyMode
 	MinProtocolVersion int

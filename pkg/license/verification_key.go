@@ -57,8 +57,9 @@ func (r *KeyRing) AddEncodedKey(e KeyEntry, encoded string) error {
 }
 
 // AddVerificationKey binds a raw public key to an explicit algorithm.
-// Replacement is permitted only within the same suite. Rotate to a new ID
-// when old artifacts must continue to verify.
+// Replacements must use the same suite. For a hybrid key, update the
+// lifecycle of the identical pair or replace both components together.
+// Use a distinct ID to keep the previous key available during rotation.
 func (r *KeyRing) AddVerificationKey(e KeyEntry, alg Algorithm, raw []byte) error {
 	if r == nil || len(e.PublicKey) > 0 || (e.NotBefore != nil && e.NotAfter != nil && e.NotAfter.Before(*e.NotBefore)) {
 		return newError(CodeMalformed, "invalid key metadata", nil)
