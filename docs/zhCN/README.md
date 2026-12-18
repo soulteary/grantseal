@@ -1,6 +1,6 @@
 # grantseal — 离线软件授权系统（简体中文）
 
-[English](../enUS/README.md) | [中文文档](./README.md) —— 返回[项目 README](../../README.md)
+[English](../enUS/README.md) | [中文文档](./README.md) —— 返回[项目 README](../../README.zh-CN.md)
 
 相关文档：[架构](./architecture.md) · [质量与覆盖率](./quality.md) · [性能](./performance.md) · [安全](../../SECURITY.md) · [离线交付](./delivery.md)
 

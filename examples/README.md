@@ -1,7 +1,6 @@
 # Examples — Multi-scenario license issuing & verification
 
-[English](#english) | [简体中文](#简体中文) — back to the
-[project README](../README.md)
+[English](#english) | [简体中文](#简体中文) · [Project README](../README.md) | [中文项目首页](../README.zh-CN.md)
 
 ---
 

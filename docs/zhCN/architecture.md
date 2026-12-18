@@ -1,6 +1,6 @@
 # 架构
 
-[English](../enUS/architecture.md) | [中文文档](./architecture.md) —— 返回[项目 README](../../README.md)
+[English](../enUS/architecture.md) | [中文文档](./architecture.md) —— 返回[项目 README](../../README.zh-CN.md)
 
 相关文档：[README](./README.md) · [质量与覆盖率](./quality.md) · [性能](./performance.md) · [安全](../../SECURITY.md)
 
