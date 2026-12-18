@@ -2,7 +2,7 @@
 
 [中文](../zhCN/offline-policy.md) · [Compatibility](compatibility.md) · [Migration](migration.md) · [Security](SECURITY.md)
 
-These opt-in controls target v1.5.0. Install the verifier first. The v1.4.x CLI cannot use the new flags.
+These opt-in controls are available from v1.5.0. Install the verifier first. The v1.4.x CLI cannot use the new flags.
 Ship the policy, public keys, expected list ID and sequence floor in an authenticated, rollback-protected
 software or configuration update. Grantseal does not sign or authenticate this configuration.
 Keep it separate from customer-supplied licenses. An operator who can replace trusted settings can change the result.

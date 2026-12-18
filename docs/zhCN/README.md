@@ -12,7 +12,7 @@ grantseal 是使用 Go 1.27.5 **纯标准库**实现的离线软件授权库与 
 **签名策略。** 默认使用 Ed25519 v2。v1.4.0 增加显式选择的实验性 ML-DSA 与混合签名。
 新部署见[后量子签名实操](post-quantum.md)，存量部署见[兼容矩阵](compatibility.md)、
 [密钥管理](key-management.md)和[迁移指南](migration.md)。请先更新客户端，再下发 v3 文件。
-可信策略文件、强制撤销列表及设备验收见 [v1.5.0 开发版指南](offline-policy.md)。
+可信策略文件、强制撤销列表及设备验收见 [v1.5.0 离线部署指南](offline-policy.md)。
 
 ## 架构
 

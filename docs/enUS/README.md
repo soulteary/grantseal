@@ -15,7 +15,7 @@ uncrackable; see [`../../SECURITY.md`](../../SECURITY.md) for the honest limits.
 experimental, opt-in ML-DSA and hybrid signatures. See the [working examples](post-quantum.md),
 [compatibility matrix](compatibility.md), [key management](key-management.md)
 and [migration guide](migration.md). Update clients before distributing v3 files.
-See the [v1.5.0 development guide](offline-policy.md) for trusted policy files,
+See the [v1.5.0 offline deployment guide](offline-policy.md) for trusted policy files,
 required revocation lists and device acceptance.
 
 ## Architecture
