@@ -8,7 +8,7 @@ import (
 	"io/fs"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // Buffer each response before the first write, including the final newline.

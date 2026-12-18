@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/soulteary/grantseal/internal/issuer"
-	"github.com/soulteary/grantseal/pkg/fingerprint"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/issuer"
+	"github.com/soulteary/grantseal/v2/pkg/fingerprint"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 func collectTestRequest(product, namespace string) (fingerprint.DeviceRequest, error) {

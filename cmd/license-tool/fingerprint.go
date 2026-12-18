@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/soulteary/grantseal/pkg/fingerprint"
+	"github.com/soulteary/grantseal/v2/pkg/fingerprint"
 )
 
 func cmdFingerprint(args []string, stdout, stderr io.Writer) error {

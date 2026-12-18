@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // Policies must have one deterministic interpretation. A failed parse must

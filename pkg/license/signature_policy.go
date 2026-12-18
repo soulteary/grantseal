@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/soulteary/grantseal/internal/suite"
+	"github.com/soulteary/grantseal/v2/internal/suite"
 )
 
 // Algorithm.Valid is intentionally scoped to the frozen v2 envelope. Use

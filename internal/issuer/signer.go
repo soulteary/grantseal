@@ -4,7 +4,7 @@ import (
 	"crypto/ed25519"
 	"fmt"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // Signer signs canonical payloads with an Ed25519 private key. The private key

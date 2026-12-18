@@ -14,7 +14,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // sortedKeys returns m's keys in byte-wise lexicographic order, matching the

@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 func cmdVerify(args []string, stdout, stderr io.Writer) error {

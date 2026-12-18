@@ -35,7 +35,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // updateVectors, when set via `-update`, rewrites the committed vector files

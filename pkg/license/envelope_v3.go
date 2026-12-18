@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/soulteary/grantseal/internal/suite"
+	"github.com/soulteary/grantseal/v2/internal/suite"
 )
 
 const (

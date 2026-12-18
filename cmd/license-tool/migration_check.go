@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // Device-side acceptance is read-only. It takes no private key, issuer

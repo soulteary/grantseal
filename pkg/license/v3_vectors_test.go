@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // Verification-only fixtures. The historical pair was issued by the v1.3.0

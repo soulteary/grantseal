@@ -5,7 +5,7 @@ import (
 	"flag"
 	"io"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 func cmdInspect(args []string, stdout, stderr io.Writer) error {

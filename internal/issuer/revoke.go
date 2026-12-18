@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // BuildRevocationList signs a LEGACY v1 revocation list containing the given

@@ -5,7 +5,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // Keep a separate lock across list comparison, publication and authorization.

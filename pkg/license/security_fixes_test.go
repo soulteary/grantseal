@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // #8 Strict Base64: AddPublicKeyBase64 must accept ONLY URL-safe Base64. A

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // b64url mirrors the package's Base64URL alphabet used for envelope fields.

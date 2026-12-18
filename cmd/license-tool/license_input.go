@@ -1,6 +1,6 @@
 package main
 
-import "github.com/soulteary/grantseal/pkg/license"
+import "github.com/soulteary/grantseal/v2/pkg/license"
 
 // readVerifiedDocument authenticates one immutable snapshot of a document.
 // Expired licenses must remain inspectable, comparable and renewable. Clients

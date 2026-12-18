@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/soulteary/grantseal/pkg/fingerprint"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/fingerprint"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // TestDeviceBindingEndToEndRealFingerprint is the Scheme A contract test: it

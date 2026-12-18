@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/fingerprint"
+	"github.com/soulteary/grantseal/v2/pkg/fingerprint"
 )
 
 // Manager is the client-facing facade for loading and validating licenses. It

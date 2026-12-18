@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 
-	"github.com/soulteary/grantseal/internal/suite"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/suite"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // CheckLicenseSize performs issuance preflight without using a private key.

@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // Never let a second flag silently override a trusted selection.

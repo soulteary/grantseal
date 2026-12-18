@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/soulteary/grantseal/internal/suite"
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/internal/suite"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 func requirePQ(t *testing.T, err error) {

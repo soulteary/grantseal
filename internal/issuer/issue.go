@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // IssueRequest describes the license to issue. It mirrors the fields an issuer

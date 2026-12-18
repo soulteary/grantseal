@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // Every subcommand parses flags with flag.ContinueOnError, so an unknown flag

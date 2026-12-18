@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/soulteary/grantseal/pkg/fingerprint"
+	"github.com/soulteary/grantseal/v2/pkg/fingerprint"
 )
 
 // LicenseSchemaVersion is the only license payload schema version this build

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 // keyringFileEntry is one key in a -keyring JSON file. It mirrors the fields of

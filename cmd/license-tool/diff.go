@@ -9,7 +9,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/soulteary/grantseal/pkg/license"
+	"github.com/soulteary/grantseal/v2/pkg/license"
 )
 
 type licenseChange struct {
