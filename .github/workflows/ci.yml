@@ -111,7 +111,7 @@ jobs:
       # GTR runs `go test` once with the race detector and derives both test
       # stats and coverage from that single run, then enforces the gates.
       # Read-only on PRs: no write-back, no secrets. The package list excludes
-      # examples/ (a tests-free demo binary). The authoritative, machine-
+      # examples/ (checked separately for changed lines). The authoritative, machine-
       # generated coverage numbers (total + per-package, with the environment of
       # record) live in .github/go-test-report.json and the rendered
       # docs/*/quality.md derived from it — do NOT hand-transcribe percentages
@@ -209,6 +209,10 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |-
+          # Keep the release report scoped to product packages and include
+          # the runnable verifier example in the changed-line check.
+          go test -race -count=1 -covermode=atomic -coverprofile=client.out ./examples/client
+          tail -n +2 client.out >> coverage.out
           ci-recipes grantseal check-patch-coverage coverage.out "$BASE_SHA" 90
 
       - name: upload raw test results
