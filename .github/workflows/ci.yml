@@ -328,7 +328,7 @@ jobs:
             exit 1
           fi
 
-      - name: Test publication and tap decisions offline
+      - name: Test documentation, publication and tap decisions offline
         run: python3 -B -m unittest discover -s scripts -p 'test_*.py'
 
       - name: markdown link check

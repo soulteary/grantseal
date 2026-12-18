@@ -2,7 +2,7 @@ name: Release
 
 # Three entry points, all funnel into the SAME build -> verify -> publish ->
 # attest -> promote pipeline:
-#   1. push a `v*` tag          -> classic tag-driven release (atomic draft flow)
+#   1. push a `v*` tag          -> create a draft and promote after verification
 #   2. publish a GitHub Release -> the web UI "Draft a new release" / "Publish"
 #                                  path; the Release already exists, so
 #                                  goreleaser uploads assets to it and the final
@@ -485,15 +485,13 @@ jobs:
             dist/*.zip
             dist/checksums.txt
 
-      # Attest the pushed multi-arch image by digest and record the attestation
-      # in the registry so `gh attestation verify` / `cosign` consumers can
-      # verify provenance. The digest is read from goreleaser's artifacts.json.
+      # Resolve the pushed manifest with Docker Buildx. Only attest the image
+      # when a digest is available. Archive attestation runs independently.
       - name: resolve pushed image digest
         id: imgdigest
         run: |
           set -euo pipefail
           version="$RELEASE_VERSION"
-          # goreleaser records docker manifests + their digests in metadata.
           digest="$(docker buildx imagetools inspect "soulteary/grantseal:${version}" \
             --format '{{ json .Manifest.Digest }}' 2>/dev/null | tr -d '"' || true)"
           if [ -z "$digest" ]; then
