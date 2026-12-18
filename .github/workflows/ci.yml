@@ -73,7 +73,7 @@ jobs:
 
       # Use the Homebrew OpenSSL binary on the macOS runner, never the
       # system LibreSSL. An unsupported implementation fails the job.
-      - name: Verify fixed vectors and live CLI signatures with OpenSSL
+      - name: Check fixed vectors and both signing directions with OpenSSL
         if: runner.os == 'macOS'
         shell: bash
         run: |
@@ -82,6 +82,19 @@ jobs:
           test -x "$prefix/bin/openssl"
           export PATH="$prefix/bin:$PATH"
           python3 pkg/license/testdata/v3/verify.py --live
+
+      - name: Check the public-fixture benchmark and client dependencies
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          go list -deps ./cmd/grantseal-bench ./examples/client > "$RUNNER_TEMP/client-deps"
+          if grep -q '/internal/issuer$' "$RUNNER_TEMP/client-deps"; then
+            echo "client imports issuer" >&2
+            exit 1
+          fi
+          go build -trimpath -buildvcs=true -o "$RUNNER_TEMP/grantseal-bench" ./cmd/grantseal-bench
+          "$RUNNER_TEMP/grantseal-bench" -device 'CI smoke only' -samples 2 > "$RUNNER_TEMP/bench.json"
 
   coverage:
     name: coverage gate
