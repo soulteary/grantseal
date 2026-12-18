@@ -28,11 +28,25 @@
 > [`protocol-v2.md`](./protocol-v2.md)。本节为摘要；当本节与 `protocol-v2.md`
 > 不一致时，以 `protocol-v2.md`（及 golden 测试）为准。
 
-v1.4.0 增加可选的 [v3 信封](protocol-v3.md)。签名绑定协议、用途、算法、
+v2.0.0 候选版本默认采用 [v3 信封](protocol-v3.md)。签名绑定协议、用途、算法、
 密钥标识和完整的 schema 2 规范化业务载荷。混合方案只含一个完整复合签名，
 两个组件必须同时验证成功。客户端先固定[接受策略](compatibility.md)。
 
-默认的 v2 许可使用以下 JSON `Envelope`。
+默认签发的许可含以下六个字段。尖括号内为编码示意。撤销列表的用途为
+`"purpose": "revocation"`，使用独立签名域。完整文件见[公开样本](../../pkg/license/testdata/v3/)。
+
+```json
+{
+  "protocol_version": 3,
+  "algorithm": "ML-DSA-65",
+  "key_id": "k1",
+  "purpose": "license",
+  "payload": "<Base64URL(规范化 schema 2 业务载荷)>",
+  "signatures": ["<Base64URL(ML-DSA-65 签名)>"]
+}
+```
+
+显式启用旧协议兼容策略时，v2 许可使用以下 JSON `Envelope`。
 
 ```json
 {
@@ -50,7 +64,7 @@ v1.4.0 增加可选的 [v3 信封](protocol-v3.md)。签名绑定协议、用途
 - `ParseEnvelope` 强制 64 KiB 大小上限、使用 `DisallowUnknownFields`、拒绝尾随数据，
   并要求四个字段均非空。
 
-撤销列表使用相应的 `RevocationEnvelope`，包裹一个签名的
+v2 协议的撤销列表使用相应的 `RevocationEnvelope`，包裹一个签名的
 `RevocationList{schema_version, list_id, sequence, issued_at, expires_at,
 key_id, revoked_license_ids}`。其当前 `schema_version` 为 `2`
 （`RevocationSchemaVersion`）；完整字段语法见
@@ -117,9 +131,9 @@ key_id, revoked_license_ids}`。其当前 `schema_version` 为 `2`
   fail-closed（由 `Close` 释放），但无法察觉第二个操作系统进程。请部署单一写者进程、
   改用自定义原子后端，或拆分为只读副本加单一写者。竞态时序与三种部署形态详见根目录
   `SECURITY.md`。
-- **默认拒绝 v1 旧列表。** v1 列表（无 sequence/expiry、无防重放）仅在调用方通过
-  `RevocationPolicy.AllowLegacyV1Revocation()` 显式选择加入时才被接受（*构建*列表时对应
-  `-v1` 标志）。以此保持默认 fail-closed。
+- **旧版 v1 列表没有防重放机制。** 接受此类文件必须同时启用允许 Ed25519 v2 的签名策略
+  和 `RevocationPolicy.AllowLegacyV1Revocation()`，生成时需传入 `-algorithm ed25519 -v1`。
+  协议 v3 始终要求 schema 2。
 - **离线新鲜度限制。** 客户端仍然只强制执行它当前持有的列表；没有更新的签名列表就无法
   得知更新的撤销。新鲜度窗口限定持有列表可以陈旧到什么程度，但更新列表的分发在带外进行。
 

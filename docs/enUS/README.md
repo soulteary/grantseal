@@ -11,8 +11,10 @@ grace periods, clock-rollback detection, and signed revocation lists. Its goal
 is to raise the cost of forgery and offline tampering — not to make software
 uncrackable; see [`../../SECURITY.md`](../../SECURITY.md) for the honest limits.
 
-**Signature policy.** Ed25519 v2 remains the default. Version 1.4.0 adds
-experimental, opt-in ML-DSA and hybrid signatures. See the [working examples](post-quantum.md),
+**Grantseal v2.0.0 candidate.** Default signing uses ML-DSA-65 in protocol v3.
+Default verification requires ML-DSA or a complete hybrid signature. Ed25519 v2
+requires an explicit compatibility policy. See [release readiness](v2-readiness.md),
+[working examples](post-quantum.md),
 [compatibility matrix](compatibility.md), [key management](key-management.md)
 and [migration guide](migration.md). Update clients before distributing v3 files.
 See the [v1.5.0 offline deployment guide](offline-policy.md) for trusted policy files,
@@ -123,9 +125,9 @@ scenario-specific variants. Fields:
 
 ## CLI usage
 
-Run from the repository root. The example uses a subscription that starts when
+Run in a fresh checkout of the candidate. The example uses a subscription that starts when
 issued and expires in 2099. Set your actual expiry and maintenance dates for
-production.
+production. The `-version` flag names the licensed product version.
 
 ```bash
 # Generate a key pair into a gitignored dir (private key stays local, mode 0600).
@@ -143,7 +145,7 @@ go run ./cmd/license-tool issue -config examples/issue-config.json \
 go run ./cmd/license-tool verify -license customer.lic -pubkey ./_keys/k1-public.key \
   -product acme-app -version 1.4.0
 
-# Inspect (signature only, no policy checks) — diagnostics only
+# Inspect signature and suite policy for diagnostics only
 go run ./cmd/license-tool inspect -license customer.lic -pubkey ./_keys/k1-public.key
 
 # Device fingerprint / request code
@@ -151,7 +153,7 @@ go run ./cmd/license-tool fingerprint -namespace acme-app -json
 go run ./cmd/license-tool fingerprint -namespace acme-app -request-code
 
 # Keep the same -list-id across updates and increment -sequence each time.
-# A v2 list also requires either -ttl or -expires-at.
+# For schema 2 lists, specify either -ttl or -expires-at.
 go run ./cmd/license-tool revoke-list -key ./_keys/k1-private.key -key-id k1 \
   -ids lic_abc,lic_def -list-id acme-revocation -sequence 1 -ttl 8760h -out revoked.json
 
@@ -162,7 +164,11 @@ go run ./cmd/license-tool version
 ## Install & Docker
 
 `license-tool` is the **issuer-side** binary and holds private-key logic, so it
-is meant for authorized issuers only.
+is meant for authorized issuers only. Build the candidate from this branch with
+`go build -o ./license-tool ./cmd/license-tool`. The channels below provide
+published versions. The Docker example sets both the algorithm and the policy
+explicitly so it works with v1.5.0 and the candidate. Pin a verified image
+digest for deployment.
 
 - **Release binary:** download from the
   [releases page](https://github.com/soulteary/grantseal/releases).
@@ -185,7 +191,7 @@ mkdir -p examples/out/docker/keys examples/out/docker/licenses
 docker run --rm --user "$(id -u):$(id -g)" \
   -v "$PWD/examples/out/docker/keys:/work/keys" \
   soulteary/grantseal:latest \
-  keygen -key-id k1 -out-dir /work/keys
+  keygen -algorithm ml-dsa-65 -key-id k1 -out-dir /work/keys
 
 # Mount only the signing key and the config as read-only inputs.
 docker run --rm --user "$(id -u):$(id -g)" \
@@ -193,7 +199,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
   -v "$PWD/examples/issue-config.json:/work/examples/issue-config.json:ro" \
   -v "$PWD/examples/out/docker/licenses:/work/licenses" \
   soulteary/grantseal:latest \
-  issue -config /work/examples/issue-config.json \
+  issue -algorithm ml-dsa-65 -config /work/examples/issue-config.json \
   -key /work/keys/k1-private.key -out /work/licenses/customer.lic
 
 # Verify with the public key and the version required by the example license.
@@ -201,7 +207,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
   -v "$PWD/examples/out/docker/licenses/customer.lic:/work/licenses/customer.lic:ro" \
   -v "$PWD/examples/out/docker/keys/k1-public.key:/work/keys/k1-public.key:ro" \
   soulteary/grantseal:latest \
-  verify -license /work/licenses/customer.lic -pubkey /work/keys/k1-public.key \
+  verify -policy require-post-quantum -license /work/licenses/customer.lic -pubkey /work/keys/k1-public.key \
   -product acme-app -version 1.4.0
 ```
 
@@ -236,10 +242,14 @@ jq '.metadata.component.name' grantseal_<version>_<os>_<arch>.tar.gz.sbom.cdx.js
 
 ## Client integration (library)
 
+Import `github.com/soulteary/grantseal/v2/pkg/license`. Supply the full public key line,
+including the `grantseal-public-v3:` prefix. To verify existing Ed25519 files,
+configure the [compatibility policy](compatibility.md) explicitly.
+
 ```go
-func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
+func authorize(trustedPublicKey string, seatsInUse int64) error {
     ring := license.NewKeyRing()
-    if err := ring.AddPublicKeyBase64("k1", embeddedPublicKeyB64); err != nil {
+    if err := ring.AddEncodedKey(license.KeyEntry{KeyID: "k1", Enabled: true}, trustedPublicKey); err != nil {
         return err
     }
 

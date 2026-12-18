@@ -78,3 +78,28 @@ Run `Validate` or `verify` for actual use and maintain [the list and local state
 2. Pilot with a limited set of devices. Verify the new public key through an independent channel. Track acceptance by device, including units offline for months.
 3. Distribute the new license, current signed list and client policy in an authenticated, versioned update. Preserve replay state. Keep a recovery package satisfying the same minimum policy. On failure stop rollout and restore a known-good compatible package without re-enabling a retired algorithm.
 4. Retire legacy trust only when devices have acknowledged replacement. Isolate or replace devices that cannot update. `migrate` alone cannot disable historical files. Revoking a preserved license ID also revokes its replacement.
+
+## Rehearse recovery locally
+
+Run both tests from the candidate checkout. They use test-only records and
+temporary state. The SDK test advances an injected clock across years without
+changing the host clock. No production credentials or device are needed.
+
+```bash
+go test -count=1 -v ./cmd/license-tool -run '^TestOfflineMigrationDrill$'
+go test -count=1 -v ./pkg/license -run '^TestLongTermOfflineDrill$'
+```
+
+The CLI test exercises issuer approval, a separate list signer and checkpoint
+updates. The SDK test models a missed visit, [key rotation](key-management.md),
+cold restarts and a decade of maintenance on a separate device-bound order.
+An expired list blocks access. A clock correction must preserve device binding,
+expiry and all revocations.
+
+For a snapshot restore, record the latest accepted sequence **outside the
+restorable volume** through a trusted channel. In the rehearsal, a restored
+list at sequence 10 must fail once the trusted floor is 11, even if its
+signature and dates still pass. Load the current list with that floor, rebuild
+the manager and verify both a valid and a revoked order. If the clock, trust
+settings or floor cannot be independently established, stop and reconcile
+with the issuer. A local signature alone cannot detect a full snapshot restore.

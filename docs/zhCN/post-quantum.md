@@ -2,11 +2,12 @@
 
 [English](../enUS/post-quantum.md) · [兼容矩阵](compatibility.md) · [存量迁移](migration.md) · [密钥管理](key-management.md)
 
-**v1.4.0 实验功能，需显式启用。** 默认仍使用 Ed25519 和协议 v2。对于能统一更新客户端、需要长期运行的新设备，建议先评估 **ML-DSA-65**。这是 Grantseal 综合存储与安全余量给出的建议。Go 标准库对一般应用建议使用 ML-DSA-44。部署前应在目标硬件实测。
+**v2.0.0 候选版本默认使用 ML-DSA-65 签发。** 默认验证策略允许三个 ML-DSA 参数集和混合签名。
+采用候选版本前，请查看[发布准备情况](v2-readiness.md)。选择 ML-DSA-65 时综合考虑了存储成本和安全余量。Go 标准库对一般应用建议使用 ML-DSA-44。部署前应在目标硬件实测。
 
 ## 为什么现在规划
 
-今天部署的工控机，十年后可能还在信任同一把公钥。RSA 签名依赖整数分解相关的困难性假设，Ed25519 基于椭圆曲线离散对数问题。未来具备足够能力的量子计算机可能威胁两者。Grantseal 的 v2 支持 Ed25519，没有 RSA 模式。ML-DSA 基于模格，设计目标是抵抗已知的经典和量子攻击。迁移时间表不能预测量子计算机何时达到相应能力。
+今天部署的工控机，十年后可能还在信任同一把公钥。RSA 签名依赖整数分解相关的困难性假设，Ed25519 基于椭圆曲线离散对数问题。未来具备足够能力的量子计算机可能威胁两者。Grantseal 的协议 v2 支持独立 Ed25519 签名，没有 RSA 模式。ML-DSA 基于模格，设计目标是抵抗已知的经典和量子攻击。迁移时间表不能预测量子计算机何时达到相应能力。
 
 AI 可以辅助代码审阅、生成测试用例和盘点设备。关于数学突破的模型输出仍须独立审查和复现。不能据此放行验签失败的文件，或跳过审批停用旧密钥。这里关注的是未来伪造受信记录的风险。签名不加密许可内容，今天拿到文件的人也可以读取。
 
@@ -44,11 +45,11 @@ go run ./cmd/license-tool verify -policy require-post-quantum -product acme-app 
   -key-id k1 -pubkey ./_keys/pq/k1-public.key -license pq.lic -revocation pq.rev -json
 ```
 
-预期结果为 `LICENSE_OK`、`protocol_version: 3` 和 `algorithm: ML-DSA-65`。`inspect` 验证文件来源，供诊断使用。`verify` 还会校验产品、时间、版本、设备及传入的撤销列表。省略 `verify` 的 `-policy` 时，这份 v3 许可应被拒绝，因为默认只接受 v2。禁止自动降低策略重试。
+预期结果为 `LICENSE_OK`、`protocol_version: 3` 和 `algorithm: ML-DSA-65`。`inspect` 验证文件来源，供诊断使用。`verify` 还会校验产品、时间、版本、设备及传入的撤销列表。候选版本省略 `-policy` 也会接受此例。v1.5.0 验证端需要显式指定该参数。禁止自动降低策略重试。
 
 ## Go 客户端限定算法
 
-导入 `github.com/soulteary/grantseal/pkg/license`。公钥文本取自受信任的软件发布包。下例只允许 ML-DSA-65。需要撤销检查的应用还应按[密钥管理指引](key-management.md)把已验证的撤销提供方传入 `Config.Revocation`。使用任何功能前先检查返回的错误。
+导入 `github.com/soulteary/grantseal/v2/pkg/license`。公钥文本取自受信任的软件发布包。下例只允许 ML-DSA-65。需要撤销检查的应用还应按[密钥管理指引](key-management.md)把已验证的撤销提供方传入 `Config.Revocation`。使用任何功能前先检查返回的错误。
 
 ```go
 func verifyOrder(path, trustedPublicKey string) (license.ValidationResult, error) {

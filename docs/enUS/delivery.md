@@ -3,7 +3,10 @@
 [中文文档](../zhCN/delivery.md) · [CLI guide](./README.md) · [Example manifest](../../examples/batch.json)
 
 Run the following from a fresh checkout on an issuer workstation. Use a test
-key for the examples. Skip key generation if you already ran the quick start.
+ML-DSA-65 key for the examples. If the candidate quick start already created
+that key, skip key generation. Keep Ed25519 keys in a separate directory.
+For a legacy subscription, `renew` requires `-algorithm ed25519 -policy legacy-only`.
+Use [migration](migration.md) for an approved change of suite.
 Set your own commercial terms and dates before issuing real licenses.
 
 ## Check the order
@@ -43,7 +46,7 @@ input and review it against the order. Keep it private. Entitlements come
 from the issuer configuration. A different product, a short support code or
 an existing binding causes rejection. A request creates a single-device
 binding. Use the same namespace during verification, defaulting to product ID.
-The signed license stays at schema v2.
+The default signed license uses a v3 envelope with schema 2 claims.
 
 ## Issue a batch
 
@@ -105,8 +108,8 @@ Help and success exit 0.
 
 ## Single-key Go integrations
 
-Import `github.com/soulteary/grantseal/pkg/license`. Pass the trusted
-Base64URL key contents. Supply `DeviceFingerprint` for bound licenses.
+Import `github.com/soulteary/grantseal/v2/pkg/license`. Pass the trusted
+public key text, including its v3 suite tag. Supply `DeviceFingerprint` for bound licenses.
 
 ```go
 func authorize(path, publicKey string) error {

@@ -9,7 +9,8 @@ grantseal 是使用 Go 1.27.5 **纯标准库**实现的离线软件授权库与 
 的到期策略、时钟回拨检测以及签名撤销列表。它的目标是提高伪造与离线篡改的成本——
 而非让软件不可破解；诚实的边界见 [`../../SECURITY.md`](../../SECURITY.md)。
 
-**签名策略。** 默认使用 Ed25519 v2。v1.4.0 增加显式选择的实验性 ML-DSA 与混合签名。
+**Grantseal v2.0.0 候选版本**默认使用 ML-DSA-65 签发协议 v3 文件，验证时要求 ML-DSA
+或完整的混合签名。接受 Ed25519 v2 需显式启用兼容策略。详见[发布准备情况](v2-readiness.md)。
 新部署见[后量子签名实操](post-quantum.md)，存量部署见[兼容矩阵](compatibility.md)、
 [密钥管理](key-management.md)和[迁移指南](migration.md)。请先更新客户端，再下发 v3 文件。
 可信策略文件、强制撤销列表及设备验收见 [v1.5.0 离线部署指南](offline-policy.md)。
@@ -102,7 +103,8 @@ examples/          客户端集成 + 批量签发配置
 
 ## CLI 用法
 
-在仓库根目录执行。示例订阅在签发时生效，2099 年到期。正式签发前，请按合同设置到期日和维护截止日。
+在本分支的干净工作区根目录执行。示例订阅在签发时生效，2099 年到期。
+`-version` 指被授权的产品版本。正式签发前，请按合同设置到期日和维护截止日。
 
 ```bash
 # 生成密钥对到 gitignored 目录(私钥留在本地,权限 0600)。
@@ -120,7 +122,7 @@ go run ./cmd/license-tool issue -config examples/issue-config.json \
 go run ./cmd/license-tool verify -license customer.lic -pubkey ./_keys/k1-public.key \
   -product acme-app -version 1.4.0
 
-# 仅验签、打印 payload(不做策略校验)—— 仅用于诊断
+# 校验签名和算法策略并显示载荷，仅用于诊断
 go run ./cmd/license-tool inspect -license customer.lic -pubkey ./_keys/k1-public.key
 
 # 设备指纹 / 申请码
@@ -128,7 +130,7 @@ go run ./cmd/license-tool fingerprint -namespace acme-app -json
 go run ./cmd/license-tool fingerprint -namespace acme-app -request-code
 
 # 同一份撤销列表沿用 -list-id，每次发布递增 -sequence。
-# v2 还需要提供 -ttl 或 -expires-at，二选一。
+# schema 2 列表必须指定 -ttl 或 -expires-at，二选一。
 go run ./cmd/license-tool revoke-list -key ./_keys/k1-private.key -key-id k1 \
   -ids lic_abc,lic_def -list-id acme-revocation -sequence 1 -ttl 8760h -out revoked.json
 
@@ -139,6 +141,9 @@ go run ./cmd/license-tool version
 ## 安装与 Docker
 
 `license-tool` 是**签发端**二进制，含私钥逻辑，仅供授权签发方使用。
+在本分支执行 `go build -o ./license-tool ./cmd/license-tool` 构建候选版本。
+以下渠道提供已发布版本。Docker 示例显式指定算法和策略，兼容 v1.5.0 与候选版本。
+实际部署时应固定已验证的镜像摘要。
 
 - **发布二进制**：从[发布页](https://github.com/soulteary/grantseal/releases)下载。
 - **Homebrew（macOS / Linux）：**
@@ -159,7 +164,7 @@ mkdir -p examples/out/docker/keys examples/out/docker/licenses
 docker run --rm --user "$(id -u):$(id -g)" \
   -v "$PWD/examples/out/docker/keys:/work/keys" \
   soulteary/grantseal:latest \
-  keygen -key-id k1 -out-dir /work/keys
+  keygen -algorithm ml-dsa-65 -key-id k1 -out-dir /work/keys
 
 # 签发时只读挂载私钥和配置文件。
 docker run --rm --user "$(id -u):$(id -g)" \
@@ -167,7 +172,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
   -v "$PWD/examples/issue-config.json:/work/examples/issue-config.json:ro" \
   -v "$PWD/examples/out/docker/licenses:/work/licenses" \
   soulteary/grantseal:latest \
-  issue -config /work/examples/issue-config.json \
+  issue -algorithm ml-dsa-65 -config /work/examples/issue-config.json \
   -key /work/keys/k1-private.key -out /work/licenses/customer.lic
 
 # 验证时只需挂载公钥和许可文件。示例许可包含版本约束，请传入产品版本。
@@ -175,7 +180,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
   -v "$PWD/examples/out/docker/licenses/customer.lic:/work/licenses/customer.lic:ro" \
   -v "$PWD/examples/out/docker/keys/k1-public.key:/work/keys/k1-public.key:ro" \
   soulteary/grantseal:latest \
-  verify -license /work/licenses/customer.lic -pubkey /work/keys/k1-public.key \
+  verify -policy require-post-quantum -license /work/licenses/customer.lic -pubkey /work/keys/k1-public.key \
   -product acme-app -version 1.4.0
 ```
 
@@ -210,10 +215,13 @@ jq '.metadata.component.name' grantseal_<version>_<os>_<arch>.tar.gz.sbom.cdx.js
 
 ## 客户端集成（库）
 
+导入 `github.com/soulteary/grantseal/v2/pkg/license`，传入含 `grantseal-public-v3:` 前缀的完整公钥文本。
+如需校验旧的 Ed25519 文件，请显式配置[兼容策略](compatibility.md)。
+
 ```go
-func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
+func authorize(trustedPublicKey string, seatsInUse int64) error {
     ring := license.NewKeyRing()
-    if err := ring.AddPublicKeyBase64("k1", embeddedPublicKeyB64); err != nil {
+    if err := ring.AddEncodedKey(license.KeyEntry{KeyID: "k1", Enabled: true}, trustedPublicKey); err != nil {
         return err
     }
 

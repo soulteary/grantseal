@@ -36,12 +36,27 @@ Key properties:
 > lives in [`protocol-v2.md`](./protocol-v2.md). This section is a summary; when
 > it and `protocol-v2.md` disagree, `protocol-v2.md` (and the golden tests) win.
 
-Version 1.4.0 adds the optional [v3 envelope](protocol-v3.md). Its signature
+The v2.0.0 candidate defaults to the [v3 envelope](protocol-v3.md). Its signature
 binds protocol, purpose, suite, key ID and the full canonical schema 2 claims.
 Hybrid carries one complete composite signature. Both parts must verify under
 the [client policy](compatibility.md).
 
-The default v2 license uses the following JSON `Envelope`.
+The default license uses the following six fields. Values in angle brackets
+illustrate the encoding. A list uses `"purpose": "revocation"` and a separate
+signing domain. See the [public fixtures](../../pkg/license/testdata/v3/) for complete files.
+
+```json
+{
+  "protocol_version": 3,
+  "algorithm": "ML-DSA-65",
+  "key_id": "k1",
+  "purpose": "license",
+  "payload": "<Base64URL(canonical schema 2 claims)>",
+  "signatures": ["<Base64URL(ML-DSA-65 signature)>"]
+}
+```
+
+With an explicit legacy policy, a v2 license uses the following JSON `Envelope`.
 
 ```json
 {
@@ -60,7 +75,7 @@ The default v2 license uses the following JSON `Envelope`.
 - `ParseEnvelope` enforces the 64 KiB size cap, uses `DisallowUnknownFields`,
   rejects trailing data, and requires all four fields to be non-empty.
 
-A revocation list uses the analogous `RevocationEnvelope` wrapping a signed
+A protocol v2 revocation list uses the analogous `RevocationEnvelope` wrapping a signed
 `RevocationList{schema_version, list_id, sequence, issued_at, expires_at,
 key_id, revoked_license_ids}`. Its current `schema_version` is `2`
 (`RevocationSchemaVersion`); see [`protocol-v2.md`](./protocol-v2.md) §4.4 for
@@ -150,10 +165,9 @@ verified in CI).
   process. Deploy a single writer process, use a custom atomic backend, or split
   into read-only replicas plus one writer. See the root `SECURITY.md` for the
   race sequence and the three deployment shapes.
-- **Legacy v1 lists are rejected by default.** A v1 list (no
-  sequence/expiry, no replay resistance) is only accepted when the caller
-  explicitly opts in via `RevocationPolicy.AllowLegacyV1Revocation()` (or the
-  `-v1` flag when *building* a list). This keeps the default fail-closed.
+- **Legacy v1 lists lack replay protection.** Accepting them requires a
+  signature policy allowing Ed25519 v2 and `RevocationPolicy.AllowLegacyV1Revocation()`.
+  Creating them requires `-algorithm ed25519 -v1`. Protocol v3 always requires schema 2.
 - **Offline freshness limit.** A client still enforces only the revocation list
   it currently holds; without a newer signed list it cannot learn about newer
   revocations. The freshness window bounds how stale a held list may be, but

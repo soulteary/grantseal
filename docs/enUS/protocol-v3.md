@@ -2,7 +2,7 @@
 
 [中文](../zhCN/protocol-v3.md) · [Frozen v2](protocol-v2.md) · [Test vectors](../../pkg/license/testdata/v3/) · [Client policies](compatibility.md)
 
-**Experimental and opt-in in Grantseal v1.4.0.** This document fixes the bytes for the current profile. The outer protocol identifies the signature construction. The inner `schema_version` identifies the business record. A software version, an envelope version and a claims schema are independent numbers.
+**Stable wire profile for the Grantseal v2.0.0 candidate.** Version 1.4 introduced these bytes as an opt-in profile. No v3 re-encoding or re-signing is needed to use the candidate. New issuance defaults to ML-DSA-65. The default verifier accepts all four v3 suites with matching trusted keys. [Review status](v2-readiness.md). The outer protocol identifies the signature construction. The inner `schema_version` identifies the business record. A software version, an envelope version and a claims schema are independent numbers.
 
 ## Grammar
 
@@ -51,7 +51,7 @@ L = "COMPSIG-MLDSA65-Ed25519-SHA512"
 R = "CompositeAlgorithmSignatures2025" || L || 00 || SHA-512(M)
 ```
 
-Verify ML-DSA-65 over `R` with context `L`, and pure [RFC 8032 Ed25519](https://www.rfc-editor.org/rfc/rfc8032.html) over `R` without a context. Require both. The first 3,309 signature bytes are ML-DSA and the last 64 are Ed25519. Raw public keys are 1,952 then 32 bytes. Private seeds are independently generated 32-byte values in the same order. Do not split a composite into standalone keys or share components across composites. No DER, OID bytes, per-component headers or secondary signature entries are carried in the file.
+Verify ML-DSA-65 over `R` with context `L`, and pure [RFC 8032 Ed25519](https://www.rfc-editor.org/rfc/rfc8032.html) over `R` without a context. Require both. The first 3,309 signature bytes are ML-DSA and the last 64 are Ed25519. Raw public keys are 1,952 then 32 bytes. Private seeds are independently generated 32-byte values in the same order. Do not split a composite into standalone keys or share components across composites. When rotating, generate a new pair and use a new ID. Replacing just one component under the same ID is rejected. The ring can compare only keys it still holds. No DER, OID bytes, per-component headers or secondary signature entries are carried in the file.
 
 The key file is a single ASCII line. Use `grantseal-public-v3:` or `grantseal-private-v3:` followed by the exact wire identifier, a colon and padded Base64URL of the raw public bytes or seeds. The application binds the trusted public key to its ID separately. A file label is not a trust anchor. The classic untagged public key is exclusively Ed25519 v2.
 
@@ -65,6 +65,6 @@ The key file is a single ASCII line. Use `grantseal-public-v3:` or `grantseal-pr
 
 ## Interoperability
 
-The [fixture directory](../../pkg/license/testdata/v3/) contains a historical Ed25519 pair and four v3 pairs with public keys only. Each case includes verification time, canonical UTF-8, Base64URL of `M`, a license and a list revoking that license. A correct client returns `LICENSE_OK` without the list and `LICENSE_REVOKED` with it at the fixture time. The [Go tests](../../pkg/license/v3_vectors_test.go) check all four client modes. The [Python check](../../pkg/license/testdata/v3/verify.py) independently reconstructs these inputs and calls OpenSSL for each signature component. In macOS CI, `--live` also builds the Go CLI, generates temporary keys and verifies one new license and revocation list per v3 suite. This check covers encodings and signatures only. Applications must still enforce authorization policy.
+The [fixture directory](../../pkg/license/testdata/v3/) contains a historical Ed25519 pair and four v3 pairs with public keys only. Each case includes verification time, canonical UTF-8, Base64URL of `M`, a license and a list revoking that license. With an explicit legacy policy for the historical pair and a suitable v3 policy for the other pairs, a correct client returns `LICENSE_OK` without the list and `LICENSE_REVOKED` with it at the fixture time. The [Go tests](../../pkg/license/v3_vectors_test.go) check all four client modes. The [Python check](../../pkg/license/testdata/v3/verify.py) independently reconstructs these inputs and calls OpenSSL for each signature component. With `--live`, both Go and OpenSSL issue fresh test licenses and lists for verification by the other implementation. Python frames the composite and OpenSSL handles the two primitives. The reverse tests include rejection of wrong contexts and altered signatures. Applications must still enforce authorization policy.
 
 Grantseal defines the transport and policy. [RFC 9955](https://www.rfc-editor.org/rfc/rfc9955.html) is informational guidance on hybrid signatures. [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205) specifies the distinct SLH-DSA family, which this profile does not implement. The profile claims no X.509 interoperability, module certification or independent audit.

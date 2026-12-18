@@ -2,7 +2,10 @@
 
 [English](../enUS/delivery.md) · [CLI 用法](./README.md) · [批量签发示例](../../examples/batch.json)
 
-以下命令在签发端的仓库根目录运行。示例使用测试密钥，已运行快速开始的用户可跳过生成密钥的步骤。
+以下命令在签发端的仓库根目录运行。示例使用 ML-DSA-65 测试密钥。
+若已按候选版本的快速开始生成该密钥，可跳过生成步骤。旧 Ed25519 密钥应使用单独的目录。
+旧版订阅续期需向 `renew` 传入 `-algorithm ed25519 -policy legacy-only`。
+如需经批准更换算法，参阅[迁移指南](migration.md)。
 实际交付前，请按订单调整套餐、额度、维护期和到期日。
 
 ## 检查订单配置
@@ -38,7 +41,7 @@ go build -o ./license-tool ./cmd/license-tool
 和完整的版本化 `fingerprint`。申请文件未签名，签发方需要对照订单核实并妥善保管。
 套餐、功能和额度均由签发方配置。产品不匹配、使用短申请码或配置中已有设备绑定时，导入会失败。
 导入成功后生成单设备绑定。运行时应使用同一命名空间计算指纹，默认值为产品 ID。
-已签名的许可证继续使用 v2 格式。
+默认签发的许可采用 v3 信封，业务载荷为 schema 2。
 
 ## 批量签发
 
@@ -92,7 +95,7 @@ mkdir -p examples/out
 
 ## 单公钥 Go 接入
 
-导入 `github.com/soulteary/grantseal/pkg/license`，将可信的 Base64URL 公钥内容传给
+导入 `github.com/soulteary/grantseal/v2/pkg/license`，将含 v3 算法标签的完整可信公钥文本传给
 `PublicKey`。如果许可证绑定了设备，还要传入 `DeviceFingerprint`。
 
 ```go

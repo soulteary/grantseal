@@ -15,16 +15,19 @@ It uses the Go standard library without third-party dependencies. The issuer
 signs licenses and revocation lists. The application verifies them locally
 using trusted public keys.
 
-**Ed25519 (protocol v2) remains the default.** Version 1.4.0 adds experimental,
-opt-in [post-quantum signatures](./docs/enUS/post-quantum.md) using `crypto/mldsa`
-and a hybrid ML-DSA-65 + Ed25519 option. For new long-lived installations,
-evaluate ML-DSA-65 first. Deploy compatible clients before issuing [v3](./docs/enUS/protocol-v3.md)
-documents. See the [compatibility matrix](./docs/enUS/compatibility.md),
-[key management](./docs/enUS/key-management.md) and [migration guide](./docs/enUS/migration.md).
+**Grantseal v2.0.0 candidate.** New licenses and revocation lists use
+[ML-DSA-65](./docs/enUS/post-quantum.md) in [protocol v3](./docs/enUS/protocol-v3.md).
+The default policy, `require-post-quantum`, accepts ML-DSA-44, ML-DSA-65,
+ML-DSA-87 and the hybrid suite. Both hybrid components must verify.
+Independent cryptographic review is still pending. Local performance results
+cover Apple M5 on macOS ARM64. See [release readiness](./docs/enUS/v2-readiness.md).
 
-**New in v1.5.0** · [Offline client policy](./docs/enUS/offline-policy.md)
-adds trusted JSON settings, persistent signed revocation lists and a read-only
-`migrate-check` command for device rollout. The v1.4.1 CLI predates these options.
+**Upgrading from v1.5.0** · The v1 defaults are Ed25519 and protocol v2.
+Upgrade verifiers and [distribute trusted keys](./docs/enUS/key-management.md)
+before issuing v3 files. Use `-policy legacy-only` for a v2-only client or
+`-policy legacy-compatible` for a controlled overlap. See the
+[compatibility matrix](./docs/enUS/compatibility.md),
+[offline policy](./docs/enUS/offline-policy.md) and [migration guide](./docs/enUS/migration.md).
 
 Its goal is to **raise the cost of forgery and offline tampering**, not to make
 software uncrackable. See [`SECURITY.md`](./SECURITY.md) for the honest threat
@@ -73,9 +76,9 @@ model and limits.
 
 ### Quick start
 
-Run these commands from the repository root. The demo subscription starts at
+Run these commands in a fresh checkout of this branch. The demo subscription starts at
 issuance and expires in 2099. Set your own expiry and maintenance dates before
-issuing a real license.
+issuing a real license. The `-version 1.4.0` flag names the licensed application version.
 
 ```bash
 # Issuer: generate a key pair into a gitignored dir (private key stays local).
@@ -100,14 +103,14 @@ These commands are available in v1.3.0 and later.
 
 ### Minimal client integration
 
-The client embeds only public keys and never touches the private key. Always
+Import `github.com/soulteary/grantseal/v2/pkg/license`. Embed the entire tagged public key from the trusted issuer. Always
 branch on the stable error code and provide a recovery path — do not ignore the
 error.
 
 ```go
-func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
+func authorize(trustedPublicKey string, seatsInUse int64) error {
     res, err := license.VerifyFile("customer.lic", license.Config{
-        KeyID: "k1", PublicKey: embeddedPublicKeyB64,
+        KeyID: "k1", PublicKey: trustedPublicKey,
         ProductID: "acme-app", Version: "1.4.0",
     })
     if err != nil {
@@ -166,7 +169,7 @@ func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
 
 ### Security model (summary)
 
-- **Ed25519 v2 by default, ML-DSA or hybrid v3 by explicit choice.** PKCS#1v1.5, MD5, SHA-1, ECB and home-grown crypto are forbidden.
+- **ML-DSA-65 signing by default.** Ed25519 v2 requires an explicit compatibility policy. PKCS#1v1.5, MD5, SHA-1, ECB and home-grown crypto are forbidden.
 - Signature covers the **complete canonical payload** (deterministic sorted-key JSON): it provides **origin authentication and integrity, not confidentiality** — payloads are readable.
 - Constant-time comparison (`subtle.ConstantTimeCompare`) for sensitive comparisons.
 - Private key **never** appears in client code, binaries, git, logs, or test fixtures; the CLI uses `internal/issuer` and `internal/suite` to sign.
@@ -183,8 +186,10 @@ See [`SECURITY.md`](./SECURITY.md) and [`docs/enUS/architecture.md`](./docs/enUS
 
 CI runs tests on Linux, macOS and Windows, with race detection on Linux.
 The v3 tests exercise license and revocation policies for each suite. On macOS,
-[an independent check](./pkg/license/testdata/v3/verify.py) uses Python and OpenSSL to verify
-fixed vectors and fresh CLI output. The Go client and issuer need neither tool.
+[the interoperability check](./pkg/license/testdata/v3/verify.py) uses Python
+and OpenSSL to verify fixed vectors and fresh CLI output. The Go CLI also
+verifies v3 files signed by OpenSSL. The Go client and issuer need neither
+test tool at runtime.
 
 - **Coverage:** `go test ./cmd/... ./internal/... ./pkg/... -covermode=atomic` reports the total statement
   coverage published from a single machine-readable source of truth
@@ -200,8 +205,7 @@ fixed vectors and fresh CLI output. The Go client and issuer need neither tool.
 
 Verification has distinct cost/side-effect profiles depending on the path:
 
-1. **In-memory signature verify only** — `Verifier.Verify` over an in-memory
-   envelope. No disk I/O, no policy checks.
+1. **In-memory authenticity checks** — `Verifier.VerifyDocument` checks the signature and the supplied suite policy. The low-level `Verifier.Verify` accepts only v2 envelopes. Neither grants access.
 2. **Full policy validation** — signature verify plus enum/time/device/version
    policy checks against in-memory input.
 3. **File load + rollback state persistence** — `Manager.LoadAndValidate` reads
@@ -212,7 +216,9 @@ Verification has distinct cost/side-effect profiles depending on the path:
 ### Install
 
 `license-tool` is the **issuer-side** CLI (it holds private-key logic and is only
-for authorized issuers). Pick whichever install method fits your workflow.
+for authorized issuers). Build the v2 candidate from this checkout with
+`go build -o ./license-tool ./cmd/license-tool`. The following distribution
+channels install published versions. Check `license-tool version` before choosing defaults.
 
 **Download a release binary** — grab the archive for your OS/arch from the
 [releases page](https://github.com/soulteary/grantseal/releases), extract, and
@@ -307,13 +313,15 @@ jq '.metadata.component.name, (.components // [] | length)' \
 `grantseal` 是一套用 Go 1.27.5 纯标准库实现的**离线软件授权**库与 CLI，无第三方依赖。
 签发方签署许可证和撤销列表，应用使用可信公钥在本地验证。
 
-**默认仍使用 Ed25519（协议 v2）。** v1.4.0 增加需显式启用的实验性[后量子签名](./docs/zhCN/post-quantum.md)，
-采用 `crypto/mldsa`，并提供 ML-DSA-65 与 Ed25519 的混合方案。长期运行的新设备建议先评估 ML-DSA-65。
-请先部署兼容的客户端，再签发 [v3 文件](./docs/zhCN/protocol-v3.md)。
-参阅[兼容矩阵](./docs/zhCN/compatibility.md)、[密钥管理](./docs/zhCN/key-management.md)及[存量迁移指南](./docs/zhCN/migration.md)。
+**Grantseal v2.0.0 候选版本**默认用 [ML-DSA-65](./docs/zhCN/post-quantum.md) 签发
+[协议 v3](./docs/zhCN/protocol-v3.md) 许可和撤销列表。默认验证策略 `require-post-quantum`
+允许 ML-DSA-44、ML-DSA-65、ML-DSA-87 及混合签名。混合签名的两个组件必须同时通过。
+独立密码学审查仍待完成。本地性能数据来自 Apple M5（macOS ARM64），详见[发布准备情况](./docs/zhCN/v2-readiness.md)。
 
-**v1.5.0 新增** · [离线客户端策略](./docs/zhCN/offline-policy.md)支持可信 JSON 配置、
-强制撤销列表、跨次运行的序号防回退和设备端只读验收命令 `migrate-check`。v1.4.1 CLI 不支持这些选项。
+**从 v1.5.0 升级** · v1 默认使用 Ed25519 和协议 v2。先升级验证端并[下发可信公钥](./docs/zhCN/key-management.md)，
+再签发 v3 文件。仅验证旧版文件时显式传入 `-policy legacy-only`，过渡期新旧并行时使用
+`-policy legacy-compatible`。参阅[兼容矩阵](./docs/zhCN/compatibility.md)、
+[离线策略](./docs/zhCN/offline-policy.md)和[迁移指南](./docs/zhCN/migration.md)。
 
 它的目标是**提高伪造与离线篡改的成本**，而非让软件不可破解。诚实的威胁模型与边界
 见 [`SECURITY.md`](./SECURITY.md)。
@@ -359,8 +367,8 @@ jq '.metadata.component.name, (.components // [] | length)' \
 
 ### 快速开始
 
-请在仓库根目录运行下列命令。示例订阅从签发时起生效，2099 年到期。
-正式签发前，请按合同设置到期日和维护截止日。
+请在本分支的干净工作区根目录执行下列命令。示例订阅从签发时起生效，2099 年到期。
+`-version 1.4.0` 指被授权的产品版本。正式签发前，请按合同设置到期日和维护截止日。
 
 ```bash
 # 签发端:把密钥对生成到 gitignored 目录(私钥留在本地机器)。
@@ -384,13 +392,13 @@ go run ./cmd/license-tool verify -license customer.lic -pubkey ./_keys/k1-public
 
 ### 最小客户端集成
 
-客户端只内置公钥，绝不接触私钥。务必根据稳定错误码分支处理并提供恢复路径——不要
-忽略错误。
+导入 `github.com/soulteary/grantseal/v2/pkg/license`。客户端只内置可信签发端提供的完整带标签公钥。
+请检查错误，根据稳定错误码提供恢复路径。
 
 ```go
-func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
+func authorize(trustedPublicKey string, seatsInUse int64) error {
     res, err := license.VerifyFile("customer.lic", license.Config{
-        KeyID: "k1", PublicKey: embeddedPublicKeyB64,
+        KeyID: "k1", PublicKey: trustedPublicKey,
         ProductID: "acme-app", Version: "1.4.0",
     })
     if err != nil {
@@ -449,7 +457,7 @@ func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
 
 ### 安全模型（摘要）
 
-- **默认 Ed25519 v2，显式启用 ML-DSA 或混合签名 v3**。禁止 PKCS#1v1.5、MD5、SHA-1、ECB 及自制算法。
+- **默认使用 ML-DSA-65 签发**。接受 Ed25519 v2 需显式启用兼容策略。禁止 PKCS#1v1.5、MD5、SHA-1、ECB 及自制算法。
 - 签名覆盖**完整规范化 payload**（键排序的确定性 JSON）：提供**来源认证与完整性，
   而非保密性**——payload 可被读取。
 - 敏感比较使用常量时间比较（`subtle.ConstantTimeCompare`）。
@@ -468,7 +476,8 @@ func authorize(embeddedPublicKeyB64 string, seatsInUse int64) error {
 
 CI 在 Linux、macOS 和 Windows 上运行测试，在 Linux 上执行竞态检测。
 v3 测试覆盖各套件下授权与撤销列表的验证策略。macOS 上的[交叉验证脚本](./pkg/license/testdata/v3/verify.py)
-使用 Python 和 OpenSSL 验证固定样本及 CLI 现场签发的文件。签发端和客户端均无须安装这两个工具。
+使用 Python 和 OpenSSL 验证固定样本及 CLI 现场签发的文件，Go CLI 也会验证 OpenSSL 签发的 v3 文件。
+签发端和客户端在运行时均无须安装这两个测试工具。
 
 - **覆盖率：** `go test ./cmd/... ./internal/... ./pkg/... -covermode=atomic` 的总语句覆盖率来自唯一机器可读事实来源
   （[`.github/go-test-report.json`](./.github/go-test-report.json)），CI 要求总覆盖率至少 93%，
@@ -480,7 +489,7 @@ v3 测试覆盖各套件下授权与撤销列表的验证策略。macOS 上的[�
 
 验证在不同路径上有各异的开销与副作用：
 
-1. **纯内存验签** —— 对内存中的信封调用 `Verifier.Verify`，无磁盘 I/O、无策略校验。
+1. **内存验签** —— `Verifier.VerifyDocument` 校验签名及指定的算法策略，底层 `Verifier.Verify` 只处理 v2 信封。二者均不授予访问权限。
 2. **完整策略校验** —— 验签之外再对内存输入做枚举/时间/设备/版本策略校验。
 3. **文件读取 + 回拨状态落盘** —— `Manager.LoadAndValidate` 读取许可文件，并可能
    读写防回拨状态文件（涉及磁盘 I/O）。
@@ -489,7 +498,9 @@ v3 测试覆盖各套件下授权与撤销列表的验证策略。macOS 上的[�
 
 ### 安装
 
-`license-tool` 是**签发端** CLI（含私钥逻辑，仅供授权签发方使用）。可按需选择安装方式。
+`license-tool` 是**签发端** CLI，包含私钥操作。构建 v2 候选版本请在本分支运行
+`go build -o ./license-tool ./cmd/license-tool`。以下渠道提供已发布版本，使用前请运行
+`license-tool version` 确认版本对应的默认策略。
 
 **下载发布二进制** —— 从[发布页](https://github.com/soulteary/grantseal/releases)下载对应
 OS/架构的压缩包，解压后运行 `license-tool`。

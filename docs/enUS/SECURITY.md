@@ -5,7 +5,7 @@ deployment checklist live in the root [`SECURITY.md`](../../SECURITY.md). The
 architecture and verification order are in [`architecture.md`](./architecture.md).
 Summary:
 
-- Ed25519 v2 remains the default. Experimental v3 in v1.4.0 supports explicitly selected ML-DSA and a hybrid signature requiring both components. See [signature selection](post-quantum.md).
+- The v2.0.0 candidate signs with ML-DSA-65 by default. Default verification accepts all ML-DSA suites and the hybrid suite with both components valid. Ed25519 v2 requires explicit compatibility. See [signature selection](post-quantum.md) and [review status](v2-readiness.md).
 - Distribute public keys and policy through trusted software updates. Never downgrade automatically. Reload lists after key or policy changes. Applications establish trust in custom revocation providers.
 - Protect the [offline policy](offline-policy.md) and update the required list before expiry. Initialize `-revocation-state` once and protect both the signed list and its lock file against replacement or rollback. A fixed floor alone cannot remember later sequences.
 - [Migration](migration.md) requires independent issuer approval and a current signed list. The CLI cannot establish the ledger's provenance or freshness. Signatures cannot prevent client replacement or inform disconnected devices of [key retirement](key-management.md).

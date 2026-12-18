@@ -11,7 +11,7 @@
 
 ## 设置过渡截止时间
 
-下例使用 `time` 和 `github.com/soulteary/grantseal/pkg/license`，传入带标签的 ML-DSA-65 公钥及经批准、非零的 UTC 截止时间。示例只安装 `pq1`。如果计划新旧并行，在构造 Manager 前将独立核验过的 Ed25519 公钥按原 ID 加入公钥环。仅放宽策略不会增加可信公钥。
+下例使用 `time` 和 `github.com/soulteary/grantseal/v2/pkg/license`，传入带标签的 ML-DSA-65 公钥及经批准、非零的 UTC 截止时间。示例只安装 `pq1`。如果计划新旧并行，在构造 Manager 前将独立核验过的 Ed25519 公钥按原 ID 加入公钥环。仅放宽策略不会增加可信公钥。
 
 ```go
 func newClient(pub string, retireEd time.Time) (*license.Manager, error) {
@@ -32,6 +32,18 @@ func newClient(pub string, retireEd time.Time) (*license.Manager, error) {
 - `RetireAt` 根据受信验证时间判断，**从截止时刻起**拒绝对应算法，包括历史许可和永久许可。密钥泄漏或停用后，应在所有相关公钥环中标记撤销或禁用。策略更新时重新构造 Manager 并重新加载撤销列表。
 - 撤销列表可以使用独立公钥环。通过 `license.LoadRevocationListWithSignaturePolicy(ring, data, now, revocationPolicy, signaturePolicy)` 传入预期算法策略、当前受信时间及持久化防重放状态，确认无误后再安装。自定义 `RevocationProvider` 属于受信依赖，Manager 无法核实它如何认证输入。列表过期、密钥或策略改变时及时刷新。
 - 升级期间保留每个 `list_id` 已接受的最高序号。内容变化时增加序号。仅凭已有许可，离线设备无法得知密钥刚刚泄漏。
+
+## 计划轮换离线签名密钥
+
+1. 通过可信更新分别下发许可和撤销列表的新公钥，各自使用新 ID。安排新旧公钥并行期，
+   确认签发时间符合各自的生效窗口，尤其要检查迁移后保留的原签发时间。
+2. 用新撤销密钥签发新列表，保持列表 ID，递增序号并保留全部仍生效的撤销记录。
+   在新旧密钥均可信时验证新列表，推进[本地检查点](offline-policy.md)。
+3. 重启验证端，确认当前策略和最新列表可用。停止用旧密钥签发。
+   在受影响的设备全部确认完成替换前，保留验证旧订单所需的公钥。
+   关闭签发窗口不会撤销此前有效签发的许可。
+4. 切换后，恢复包须支持当前公钥、算法退役时间及最低序号。
+   演练[快照恢复](migration.md)时保持这些约束。
 
 ## 泄漏处置
 

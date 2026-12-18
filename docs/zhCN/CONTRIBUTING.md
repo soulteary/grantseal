@@ -11,7 +11,8 @@
 合并，但需在 PR 留下审计说明），必须通过 CI 检查（`test`/`vet`/`vuln`/`lint` 及覆盖率
 门槛），使用 squash 合并，生成的报告发布到源码历史之外而非提交到 `main`。详见根目录指南。
 
-保持 [v2](protocol-v2.md) 冻结。修改 [v3](protocol-v3.md) 时请验证策略、用途、密钥轮换和迁移。
+保持 [v2](protocol-v2.md) 和 [v3](protocol-v3.md) 签名输入不变。
+测试默认接受 v3、显式兼容 v2、签名用途、密钥轮换和迁移。
 运行 `go test ./cmd/license-tool -run TestPostQuantumDocumentation` 重放中英文命令。测试密钥只在运行时生成。
 
 ## 复现 v3 和发布检查
@@ -25,7 +26,8 @@ python3 pkg/license/testdata/v3/verify.py --live
 python3 -B -m unittest discover -s scripts -p 'test_*.py'
 ```
 
-第一条命令重放 v3 固定用例。第二条命令交叉验证十份固定样本和八份现场签发的文件。
+第一条命令重放 v3 固定用例。第二条命令检查公开样本，并双向验证 Go 与 OpenSSL 分别签发的 v3 许可和撤销列表。
+OpenSSL 处理各个签名组件，Python 负责复合编码。请记录 OpenSSL 版本和不支持的操作。详见[审查进度](v2-readiness.md)。
 最后一条命令离线检查发布和配方更新逻辑。Python 和 OpenSSL 仅用于测试和发布，Go 运行时保持零第三方依赖。
 
 ## 在目标设备上自检

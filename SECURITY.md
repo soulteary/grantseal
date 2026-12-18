@@ -8,7 +8,8 @@ grantseal is an **offline** licensing system. Its goal is to **raise the cost of
 forgery and offline tampering**, not to make software uncrackable. It provides:
 
 - **Origin authentication and integrity** for licenses and revocation lists via
-  Ed25519 v2 or explicitly enabled ML-DSA and hybrid v3 signatures over domain-separated canonical payloads.
+  ML-DSA or hybrid v3 signatures over domain-separated canonical payloads.
+  Ed25519 v2 requires explicit compatibility.
 - A **fail-closed** client verifier that returns stable `LICENSE_*` codes on
   every supported entry point instead of panicking on malformed input
   (continuously exercised by the race detector and fuzz targets in CI).
@@ -50,7 +51,7 @@ the signature verifies (see [architecture](docs/enUS/architecture.md#verificatio
 
 ## Cryptography red lines (enforced in code)
 
-- **V2 defaults to Ed25519.** V3 permits only the registered ML-DSA suites
+- **Protocol v2 accepts only Ed25519.** Protocol v3 permits the registered ML-DSA suites
   and the RFC 10073 ML-DSA-65 + Ed25519 composite. Both components must verify.
   Never reuse component keys or retry a weaker scheme. PKCS#1v1.5, MD5,
   SHA-1, ECB and custom signature designs remain prohibited.
@@ -88,11 +89,16 @@ The isolation is a property you can verify, not a promise:
   allowlist** (`ci-recipes grantseal check-archive-allowlist`) so only the intended files
   ship and a key cannot be included by accident.
 
-## Experimental post-quantum transition
+## Post-quantum transition
 
-Version 1.4.0 keeps default verification on Ed25519 v2. New deployments can
-evaluate ML-DSA-65 under an explicit policy. Hybrid verification requires
-both components of one composite. Trust settings come from the application
+The v2.0.0 candidate signs with ML-DSA-65 by default. The default verifier
+requires a post-quantum signature and rejects Ed25519 v2 even if the old key
+is loaded. Hybrid verification requires both components of one composite.
+See [release readiness](docs/enUS/v2-readiness.md) for the status of independent
+review and local tests. Cross-implementation tests alone do not establish
+security or suitability for a specific device.
+
+Trust settings come from the application
 or an authenticated update, never from a license. Separately protect the
 software updater, key distribution, migration approval ledger and clock.
 The CLI has no way to establish ledger origin or freshness by itself.

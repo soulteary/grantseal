@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## Unreleased
+
+### 2.0.0 candidate
+
+- **Breaking defaults.** Import `github.com/soulteary/grantseal/v2`. New issuance uses
+  ML-DSA-65 with protocol v3. Verification requires a post-quantum signature for
+  licenses and signed lists. Use an explicit legacy policy for Ed25519 v2.
+  [Upgrade guide](docs/enUS/v2-readiness.md) · [Compatibility table](COMPATIBILITY.md).
+- Preserve both wire profiles. Reject partial hybrid key rotations, including
+  when replacing a key under the same ID. Keep the low-level v2 verifier.
+- Exercise both signing directions with OpenSSL. Rehearse ten years of offline
+  operation with simulated time. Publish [local ARM64 measurements](docs/enUS/performance.md).
+  Independent external cryptographic review remains pending.
+
+**v2.0.0 候选版**采用新的 Go 模块路径。默认用 ML-DSA-65 签发 v3 文件，许可与
+签名撤销列表默认要求后量子签名。历史 Ed25519 文件需要显式选择兼容策略。
+两种协议的签名输入均保持不变。混合密钥轮换须同时更换两个分量。
+已完成 OpenSSL 双向互验、本机 ARM64 性能测试和模拟十年离线演练。
+独立外部密码学审查尚待完成。详见[升级与审查记录](docs/zhCN/v2-readiness.md)。
+
 ## [1.5.0] - 2026-12-18
 
 ### Offline deployment

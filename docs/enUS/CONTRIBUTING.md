@@ -13,8 +13,8 @@ emergency self-merge allowed with an audit note), require the CI checks
 generated reports out-of-tree rather than committing them to `main`. See the
 root guide for details.
 
-Keep [v2](protocol-v2.md) frozen. Test [v3](protocol-v3.md) policy, purpose,
-rotation and migration. Run `go test ./cmd/license-tool -run TestPostQuantumDocumentation`
+Preserve [v2](protocol-v2.md) and [v3](protocol-v3.md) signing inputs.
+Test default v3 acceptance, explicit v2 compatibility, purpose, rotation and migration. Run `go test ./cmd/license-tool -run TestPostQuantumDocumentation`
 to replay both languages. Generate test keys only at runtime.
 
 ## Reproduce the v3 and delivery checks
@@ -28,8 +28,11 @@ python3 pkg/license/testdata/v3/verify.py --live
 python3 -B -m unittest discover -s scripts -p 'test_*.py'
 ```
 
-The Go command replays the v3 seeds. The cross-check covers ten public fixtures and
-eight fresh CLI documents. The last command tests the release and tap helpers offline.
+The Go command replays the v3 seeds. The cross-check verifies public fixtures,
+then tests both Go → OpenSSL and OpenSSL → Go for v3 licenses and lists.
+Python builds the composite framing for the OpenSSL components. Record the
+OpenSSL version and any unsupported operations. See the [review status](v2-readiness.md).
+The last command tests the release and tap helpers offline.
 The Python and OpenSSL checks add no Go runtime dependencies.
 
 ## Check a target device

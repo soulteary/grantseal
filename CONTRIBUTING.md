@@ -10,8 +10,9 @@ Thanks for your interest in improving grantseal.
   `crypto/mldsa` and `crypto/ed25519` for the signature primitives and
   `crypto/sha512` for the RFC 10073 composite prehash. Preserve domain
   separation, canonical JSON, algorithm pinning and both verification checks.
-- Keep [v2](docs/enUS/protocol-v2.md) frozen. Test [v3](docs/enUS/protocol-v3.md)
-  separately. Include policy, wrong-purpose, key rotation and migration cases.
+- Preserve [v2](docs/enUS/protocol-v2.md) and [v3](docs/enUS/protocol-v3.md) signing bytes.
+  Use `github.com/soulteary/grantseal/v2` for the v2 software module.
+  Exercise default v3 acceptance, explicit v2 compatibility, wrong-purpose, rotation and migration cases.
   Replay both languages with `go test ./cmd/license-tool -run TestPostQuantumDocumentation`.
 - **Never commit private keys** or any secret. Tests must generate ephemeral
   keys at runtime. Store only public verification vectors and their provenance.
