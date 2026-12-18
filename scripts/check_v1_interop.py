@@ -55,7 +55,7 @@ def round_trip(root, issuer, verifier, suite):
     shutil.copyfile(private / "fleet.rev", device / "fleet.rev")
     verify(verifier, device, "LICENSE_REVOKED", *policy, "-revocation", "fleet.rev",
            "-revocation-list-id", "fleet", "-min-revocation-sequence", "12")
-    if verifier.name == "candidate":
+    if verifier.name == "current":
         verify(verifier, device, "LICENSE_SIGNATURE_POLICY" if classic else "LICENSE_OK")
     print(f"OK  {issuer.name} -> {verifier.name}  {suite}")
 
@@ -67,10 +67,10 @@ def main():
         old.mkdir()
         archive = subprocess.check_output(["git", "archive", BASELINE])
         subprocess.run(["tar", "-xf", "-", "-C", old], input=archive, check=True)
-        baseline, candidate = root / "v1.5.0", root / "candidate"
-        for checkout, tool in ((old, baseline), (Path.cwd(), candidate)):
+        baseline, current = root / "v1.5.0", root / "current"
+        for checkout, tool in ((old, baseline), (Path.cwd(), current)):
             subprocess.run(["go", "build", "-o", tool, "./cmd/license-tool"], cwd=checkout, check=True)
-        for issuer, verifier in ((baseline, candidate), (candidate, baseline)):
+        for issuer, verifier in ((baseline, current), (current, baseline)):
             for suite in SUITES:
                 round_trip(root, issuer, verifier, suite)
 

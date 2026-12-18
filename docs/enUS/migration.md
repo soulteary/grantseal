@@ -82,7 +82,7 @@ Run `Validate` or `verify` for actual use and maintain [the list and local state
 
 ## Rehearse recovery locally
 
-Run both tests from the candidate checkout. They use test-only records and
+Run both tests from the Grantseal v2.0.0 source tree. They use test-only records and
 temporary state. The SDK test advances an injected clock across years without
 changing the host clock. No production credentials or device are needed.
 

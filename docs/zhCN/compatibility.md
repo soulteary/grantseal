@@ -2,7 +2,7 @@
 
 [English](../enUS/compatibility.md) · [项目兼容约定](../../COMPATIBILITY.md) · [密钥管理](key-management.md) · [存量迁移](migration.md)
 
-[软件 v2.0.0 候选版本](v2-readiness.md)默认采用 v1.4.0 引入的 [v3 协议](protocol-v3.md)。
+[软件 v2.0.0](v2-readiness.md)默认采用 v1.4.0 引入的 [v3 协议](protocol-v3.md)。
 v3 签名输入和已冻结的 [v2 协议](protocol-v2.md) 保持不变，业务载荷都使用 schema 2。
 若验证端持有对应可信公钥，且策略允许原签名算法，已有文件无需转换。退役日期由部署方确定。
 

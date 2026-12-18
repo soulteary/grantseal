@@ -4,7 +4,7 @@
 
 相关文档：[架构](./architecture.md) · [安全](../../SECURITY.md)
 
-本文说明旧版 Ed25519 格式。Grantseal v2.0.0 候选版本默认采用[协议 v3](protocol-v3.md)。
+本文说明旧版 Ed25519 格式。Grantseal v2.0.0 默认采用[协议 v3](protocol-v3.md)。
 若仍需使用 v2 文件，签发时传入 `-algorithm ed25519`，验证时显式配置
 `-policy legacy-only` 或 `-policy legacy-compatible`。详见[兼容矩阵](compatibility.md)。
 

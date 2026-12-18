@@ -87,12 +87,12 @@ the signature verifies (see [architecture](docs/enUS/architecture.md#verificatio
 
 ## Post-quantum transition
 
-The v2.0.0 candidate signs with ML-DSA-65 by default. The default verifier
+Grantseal v2.0.0 signs with ML-DSA-65 by default. The default verifier
 requires a post-quantum signature and rejects Ed25519 v2 even if the old key
 is loaded. Hybrid verification requires both components of one composite.
-See [release readiness](docs/enUS/v2-readiness.md) for the status of independent
-review and local tests. Cross-implementation tests alone do not establish
-security or suitability for a specific device.
+The [verification guide](docs/enUS/v2-readiness.md) covers test vectors,
+OpenSSL interoperability and offline migration drills. Evaluate deployment
+constraints and trust settings on each target platform.
 
 Trust settings come from the application
 or an authenticated update, never from a license. Separately protect the

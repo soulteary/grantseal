@@ -2,8 +2,8 @@
 
 [English](../enUS/post-quantum.md) · [兼容矩阵](compatibility.md) · [存量迁移](migration.md) · [密钥管理](key-management.md)
 
-**v2.0.0 候选版本默认使用 ML-DSA-65 签发。** 默认验证策略允许三个 ML-DSA 参数集和混合签名。
-采用候选版本前，请查看[发布准备情况](v2-readiness.md)。选择 ML-DSA-65 时综合考虑了存储成本和安全余量。Go 标准库对一般应用建议使用 ML-DSA-44。部署前应在目标硬件实测。
+**v2.0.0 默认使用 ML-DSA-65 签发。** 默认验证策略允许三个 ML-DSA 参数集和混合签名。
+升级步骤与互操作性测试见[升级与验证指南](v2-readiness.md)。选择 ML-DSA-65 时综合考虑了存储成本和安全余量。Go 标准库对一般应用建议使用 ML-DSA-44。部署前应在目标硬件实测。
 
 ## 为什么现在规划
 
@@ -45,7 +45,7 @@ go run ./cmd/license-tool verify -policy require-post-quantum -product acme-app 
   -key-id k1 -pubkey ./_keys/pq/k1-public.key -license pq.lic -revocation pq.rev -json
 ```
 
-预期结果为 `LICENSE_OK`、`protocol_version: 3` 和 `algorithm: ML-DSA-65`。`inspect` 验证文件来源，供诊断使用。`verify` 还会校验产品、时间、版本、设备及传入的撤销列表。候选版本省略 `-policy` 也会接受此例。v1.5.0 的 `verify` 命令需要显式指定该参数。禁止自动降低策略重试。
+预期结果为 `LICENSE_OK`、`protocol_version: 3` 和 `algorithm: ML-DSA-65`。`inspect` 验证文件来源，供诊断使用。`verify` 还会校验产品、时间、版本、设备及传入的撤销列表。v2.0.0 省略 `-policy` 也会接受此例。v1.5.0 的 `verify` 命令需要显式指定该参数。禁止自动降低策略重试。
 
 ## Go 客户端限定算法
 

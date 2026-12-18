@@ -2,7 +2,7 @@
 
 [English](../enUS/offline-policy.md) · [兼容矩阵](compatibility.md) · [迁移流程](migration.md) · [安全边界](SECURITY.md)
 
-v2.0.0 候选版本未指定策略时使用 `require-post-quantum`。该默认值只约束签名算法，
+v2.0.0 未指定策略时使用 `require-post-quantum`。该默认值只约束签名算法，
 如需强制校验撤销列表，请单独设置列表约束。以下可选功能自 v1.5.0 起提供。
 先升级验证端，v1.4.x 的命令行工具无法识别新参数。
 将策略、公钥、预期列表 ID 和最低序号放入经过认证且有防回退保护的软件或配置更新包。

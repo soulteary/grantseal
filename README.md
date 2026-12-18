@@ -15,12 +15,11 @@ It uses the Go standard library without third-party dependencies. The issuer
 signs licenses and revocation lists. The application verifies them locally
 using trusted public keys.
 
-**Grantseal v2.0.0 candidate.** New licenses and revocation lists use
-[ML-DSA-65](./docs/enUS/post-quantum.md) in [protocol v3](./docs/enUS/protocol-v3.md).
+**Grantseal v2.0.0** signs new licenses and revocation lists with
+[ML-DSA-65](./docs/enUS/post-quantum.md) in [protocol v3](./docs/enUS/protocol-v3.md) by default.
 The default policy, `require-post-quantum`, accepts ML-DSA-44, ML-DSA-65,
 ML-DSA-87 and the hybrid suite. Both hybrid components must verify.
-Independent cryptographic review is still pending. Local performance results
-cover Apple M5 on macOS ARM64. See [release readiness](./docs/enUS/v2-readiness.md).
+See the [v2.0.0 release notes](./docs/enUS/release-notes-v2.0.0.md) and [upgrade and verification guide](./docs/enUS/v2-readiness.md).
 
 **Upgrading from v1.5.0** · The v1 defaults are Ed25519 and protocol v2.
 Upgrade verifiers and [distribute trusted keys](./docs/enUS/key-management.md)
@@ -77,7 +76,7 @@ model and limits.
 
 ### Quick start
 
-Run these commands in a fresh checkout of this branch. The demo subscription starts at
+Run these commands in a clean Grantseal v2.0.0 checkout. The demo subscription starts at
 issuance and expires in 2099. Set your own expiry and maintenance dates before
 issuing a real license. The `-version 1.4.0` flag names the licensed application version.
 
@@ -186,7 +185,7 @@ and OpenSSL to verify fixed vectors and fresh CLI output. The Go CLI also
 verifies v3 files signed by OpenSSL. The Go client and issuer need neither
 test tool at runtime.
 
-- **Coverage** — For `cmd`, `internal` and `pkg`, CI requires 93% overall and 88% per package. PRs also require 90% coverage on changed code. The [coverage report](./docs/enUS/quality.md) derives from the [committed snapshot](./.github/go-test-report.json). Check the candidate's CI run for its own results.
+- **Coverage** — For `cmd`, `internal` and `pkg`, CI requires 93% overall and 88% per package. PRs also require 90% coverage on changed code. The [coverage report](./docs/enUS/quality.md) derives from the [committed snapshot](./.github/go-test-report.json). See the CI run for the exact commit being evaluated.
 - **Performance** — On Apple M5 with Go 1.27.5, the median of five in-memory validation p50s was 113.08 µs for ML-DSA-65 and 44.79 µs for Ed25519. See the [measurements and commands](./docs/enUS/performance.md).
 
 Verification has distinct cost/side-effect profiles depending on the path:
@@ -201,9 +200,9 @@ Verification has distinct cost/side-effect profiles depending on the path:
 
 ### Install
 
-`license-tool` supports both issuance and public-key verification. Build the v2 candidate from this checkout with
+`license-tool` supports both issuance and public-key verification. Build it from the repository root with
 `go build -o ./license-tool ./cmd/license-tool`. The following distribution
-channels install published versions. Check `license-tool version` for the installed release. A plain source build reports `dev`. Use `license-tool algorithms -json` to inspect this candidate's defaults.
+channels install published versions. Check `license-tool version` for the installed release. A plain source build reports `dev`. Use `license-tool algorithms -json` to inspect the default algorithm and policy.
 
 **Download a release binary** — grab the archive for your OS/arch from the
 [releases page](https://github.com/soulteary/grantseal/releases), extract, and
@@ -256,10 +255,10 @@ against the intended tag before installing. The guide uses a published release a
 `grantseal` 是一套用 Go 1.27.5 纯标准库实现的**离线软件授权**库与 CLI，无第三方依赖。
 签发方签署许可证和撤销列表，应用使用可信公钥在本地验证。
 
-**Grantseal v2.0.0 候选版本**默认用 [ML-DSA-65](./docs/zhCN/post-quantum.md) 签发
+**Grantseal v2.0.0** 默认用 [ML-DSA-65](./docs/zhCN/post-quantum.md) 签发
 [协议 v3](./docs/zhCN/protocol-v3.md) 许可和撤销列表。默认验证策略 `require-post-quantum`
 允许 ML-DSA-44、ML-DSA-65、ML-DSA-87 及混合签名。混合签名的两个组件必须同时通过。
-独立密码学审查仍待完成。本地性能数据来自 Apple M5（macOS ARM64），详见[发布准备情况](./docs/zhCN/v2-readiness.md)。
+详见 [v2.0.0 发布说明](./docs/zhCN/release-notes-v2.0.0.md)和[升级与验证指南](./docs/zhCN/v2-readiness.md)。
 
 **从 v1.5.0 升级** · v1 默认使用 Ed25519 和协议 v2。先升级验证端并[下发可信公钥](./docs/zhCN/key-management.md)，
 再签发 v3 文件。仅验证旧版文件时显式传入 `-policy legacy-only`，过渡期新旧并行时使用
@@ -311,7 +310,7 @@ against the intended tag before installing. The guide uses a published release a
 
 ### 快速开始
 
-请在本分支的干净工作区根目录执行下列命令。示例订阅从签发时起生效，2099 年到期。
+请在干净的 Grantseal v2.0.0 源码根目录执行下列命令。示例订阅从签发时起生效，2099 年到期。
 `-version 1.4.0` 指被授权的产品版本。正式签发前，请按合同设置到期日和维护截止日。
 
 ```bash
@@ -418,7 +417,7 @@ v3 测试覆盖各套件下授权与撤销列表的验证策略。macOS 上的[�
 使用 Python 和 OpenSSL 验证固定样本及 CLI 现场签发的文件，Go CLI 也会验证 OpenSSL 签发的 v3 文件。
 签发端和客户端在运行时均无须安装这两个测试工具。
 
-- **覆盖率** — CI 对 `cmd`、`internal` 和 `pkg` 要求总覆盖率至少 93%，各包至少 88%。PR 还要求变更代码覆盖率至少 90%。[覆盖率报告](./docs/zhCN/quality.md)根据[仓库内的快照](./.github/go-test-report.json)生成。候选提交的实测值以对应的 CI 运行为准。
+- **覆盖率** — CI 对 `cmd`、`internal` 和 `pkg` 要求总覆盖率至少 93%，各包至少 88%。PR 还要求变更代码覆盖率至少 90%。[覆盖率报告](./docs/zhCN/quality.md)根据[仓库内的快照](./.github/go-test-report.json)生成。各提交的实测值以对应的 CI 运行为准。
 - **性能** — 在 Apple M5、Go 1.27.5 上，五轮内存验证的 p50 中位数为 ML-DSA-65 113.08 µs、Ed25519 44.79 µs。详见[实测数据和复现命令](./docs/zhCN/performance.md)。
 
 验证在不同路径上有各异的开销与副作用：
@@ -432,9 +431,9 @@ v3 测试覆盖各套件下授权与撤销列表的验证策略。macOS 上的[�
 
 ### 安装
 
-`license-tool` 同时支持签发与公钥验证。构建 v2 候选版本请在本分支运行
+`license-tool` 同时支持签发与公钥验证。在源码根目录运行
 `go build -o ./license-tool ./cmd/license-tool`。以下渠道提供已发布版本，使用前请运行
-`license-tool version` 确认发行版本。直接从源码构建时版本显示为 `dev`，请用 `license-tool algorithms -json` 查看候选版的默认策略。
+`license-tool version` 确认发行版本。直接从源码构建时版本显示为 `dev`，请用 `license-tool algorithms -json` 查看默认签名算法和验证策略。
 
 **下载发布二进制** —— 从[发布页](https://github.com/soulteary/grantseal/releases)下载对应
 OS/架构的压缩包，解压后运行 `license-tool`。

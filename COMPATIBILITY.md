@@ -70,20 +70,20 @@ version for the module; a bump of any surface below is reflected there.
 
 ### Signature protocols · 签名协议
 
-The **v2.0.0 software candidate** changes defaults without changing the bytes
+**Grantseal v2.0.0** changes defaults without changing the bytes
 of either signing protocol. [Protocol v3](docs/enUS/protocol-v3.md), introduced
 as an option in v1.4.0, is now the default for licenses and revocation lists.
 Both protocols carry schema 2 claims. The v3 public key includes the suite tag.
 V2 list key windows use verification time. V3 uses signed issuance time.
 Applications must authenticate and refresh any custom revocation provider.
 
-**软件 v2.0.0 候选版本**调整了默认策略，两种协议的签名字节保持不变。
+**Grantseal v2.0.0** 调整了默认策略，两种协议的签名字节保持不变。
 许可和撤销列表默认使用 v1.4.0 引入的 [v3 协议](docs/zhCN/protocol-v3.md)。
 两种协议都沿用 schema 2 业务载荷。v3 公钥携带算法标签。
 v2 撤销密钥窗口以验证时间为准，v3 以签名体内的签发时间为准。
 应用须保证自定义撤销提供方可信且及时更新。
 
-| Operation / 操作 | v1.5.0 | v2.0.0 candidate / 候选版本 |
+| Operation / 操作 | v1.5.0 | v2.0.0 |
 | --- | --- | --- |
 | Signing / 签发 | Ed25519 v2 | ML-DSA-65 v3 |
 | `verify`, `NewManager`, `VerifyFile`, `LoadRevocationList`, `LoadRevocationListWithPolicy` | `legacy-only` | `require-post-quantum` |

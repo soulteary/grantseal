@@ -82,7 +82,7 @@ go run ./cmd/license-tool verify -license new.lic -policy-file examples/hybrid-p
 
 ## 本地演练恢复流程
 
-在候选版本的仓库根目录运行以下测试。它们使用测试记录和临时状态。
+在 Grantseal v2.0.0 的仓库根目录运行以下测试。它们使用测试记录和临时状态。
 SDK 测试通过注入时钟模拟多年运行，不修改宿主机时间，也无需生产密钥或真实设备。
 
 ```bash

@@ -26,7 +26,7 @@ python3 -B -m unittest discover -s scripts -p 'test_*.py'
 ```
 
 第一条命令重放 v3 固定用例。第二条命令检查公开样本，并双向验证 Go 与 OpenSSL 分别签发的 v3 许可和撤销列表。
-OpenSSL 处理各个签名组件，Python 负责复合编码。请记录 OpenSSL 版本和不支持的操作。详见[审查进度](v2-readiness.md)。
+OpenSSL 处理各个签名组件，Python 负责复合编码。请记录 OpenSSL 版本和不支持的操作。详见[验证指南](v2-readiness.md)。
 最后一条命令离线检查发布和配方更新逻辑。Python 和 OpenSSL 仅用于测试和发布，Go 运行时保持零第三方依赖。
 
 运行 `go test -count=1 ./pkg/license -run '^TestLongTermOfflineDrill$'` 复现长期离线演练。

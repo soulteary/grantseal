@@ -9,8 +9,8 @@ grantseal 是使用 Go 1.27.5 **纯标准库**实现的离线软件授权库与 
 的到期策略、时钟回拨检测以及签名撤销列表。它的目标是提高伪造与离线篡改的成本——
 而非让软件不可破解；诚实的边界见 [`../../SECURITY.md`](../../SECURITY.md)。
 
-**Grantseal v2.0.0 候选版本**默认使用 ML-DSA-65 签发协议 v3 文件，验证时要求 ML-DSA
-或完整的混合签名。接受 Ed25519 v2 需显式启用兼容策略。详见[发布准备情况](v2-readiness.md)。
+**Grantseal v2.0.0** 默认使用 ML-DSA-65 签发协议 v3 文件，验证时要求 ML-DSA
+或完整的混合签名。接受 Ed25519 v2 需显式启用兼容策略。详见[升级与验证指南](v2-readiness.md)。
 新部署见[后量子签名实操](post-quantum.md)，存量部署见[兼容矩阵](compatibility.md)、
 [密钥管理](key-management.md)和[迁移指南](migration.md)。请先更新客户端，再下发 v3 文件。
 可信策略文件、强制撤销列表及设备验收见[离线部署指南](offline-policy.md)。
@@ -99,7 +99,7 @@ Go 限制 Grantseal 目录树之外的代码直接导入这些内部包。SDK �
 
 ## CLI 用法
 
-在本分支的干净工作区根目录执行。示例订阅在签发时生效，2099 年到期。
+在干净的 Grantseal v2.0.0 源码根目录执行。示例订阅在签发时生效，2099 年到期。
 `-version` 指被授权的产品版本。正式签发前，请按合同设置到期日和维护截止日。
 
 ```bash
@@ -136,8 +136,8 @@ go run ./cmd/license-tool version
 ## 安装与 Docker
 
 CLI 仅凭公钥即可验证许可。涉及签名的操作应限于可信签发环境。
-在本分支执行 `go build -o ./license-tool ./cmd/license-tool` 构建候选版本。
-以下渠道提供已发布版本。Docker 示例显式指定算法和策略，兼容 v1.5.0 与候选版本。
+在仓库根目录执行 `go build -o ./license-tool ./cmd/license-tool` 构建命令行工具。
+以下渠道提供已发布版本。Docker 示例显式指定算法和策略，兼容 v1.5.0 与 v2.0.0。
 实际部署时应固定已验证的镜像摘要。
 
 - **发布二进制**：从[发布页](https://github.com/soulteary/grantseal/releases)下载。
@@ -181,7 +181,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
 ## 校验发布产物
 
 从 GitHub 网页创建的版本可能在验证完成前就已可见，请等待 [Release 工作流](https://github.com/soulteary/grantseal/actions/workflows/release.yml)成功。
-事先选定可信标签。以下两个示例使用已发布的 v1.5.0，需要 Bash、已登录且支持构建证明校验的 GitHub CLI 和 Cosign。
+事先选定可信标签。以下两个示例以 v2.0.0 为目标版本，需要 Bash、已登录且支持构建证明校验的 GitHub CLI 和 Cosign。
 
 第一个示例将 Linux AMD64 归档及相关文件下载到新目录，核对签名工作流和标签，要求校验清单恰好有一条记录匹配该归档，校验通过后输出文件路径。其他平台请调整 `archive`。发布页还提供独立的 CycloneDX 软件物料清单文件，后缀为 `.sbom.cdx.json`。
 
@@ -189,7 +189,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
 (
   set -eu
   repo=soulteary/grantseal
-  tag=v1.5.0
+  tag=v2.0.0
   version=${tag#v}
   archive="grantseal_${version}_linux_amd64.tar.gz"
   dir=$(mktemp -d)
@@ -216,7 +216,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
 (
   set -eu
   repo=soulteary/grantseal
-  tag=v1.5.0
+  tag=v2.0.0
   image="docker.io/$repo:${tag#v}"
   digest=$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}')
   test -n "$digest"

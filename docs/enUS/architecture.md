@@ -34,7 +34,7 @@ revocation lists may travel over untrusted media.
 > lives in [`protocol-v2.md`](./protocol-v2.md). This section is a summary; when
 > it and `protocol-v2.md` disagree, `protocol-v2.md` (and the golden tests) win.
 
-The v2.0.0 candidate defaults to the [v3 envelope](protocol-v3.md). Its signature
+Grantseal v2.0.0 defaults to the [v3 envelope](protocol-v3.md). Its signature
 binds protocol, purpose, suite, key ID and the full canonical schema 2 claims.
 Hybrid carries one complete composite signature. Both parts must verify under
 the [client policy](compatibility.md).

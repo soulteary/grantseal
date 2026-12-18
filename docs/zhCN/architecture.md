@@ -27,7 +27,7 @@
 > [`protocol-v2.md`](./protocol-v2.md)。本节为摘要；当本节与 `protocol-v2.md`
 > 不一致时，以 `protocol-v2.md`（及 golden 测试）为准。
 
-v2.0.0 候选版本默认采用 [v3 信封](protocol-v3.md)。签名绑定协议、用途、算法、
+v2.0.0 默认采用 [v3 信封](protocol-v3.md)。签名绑定协议、用途、算法、
 密钥标识和完整的 schema 2 规范化业务载荷。混合方案只含一个完整复合签名，
 两个组件必须同时验证成功。客户端先固定[接受策略](compatibility.md)。
 

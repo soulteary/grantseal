@@ -2,7 +2,7 @@
 
 [中文](../zhCN/offline-policy.md) · [Compatibility](compatibility.md) · [Migration](migration.md) · [Security](SECURITY.md)
 
-The v2.0.0 candidate defaults to `require-post-quantum` when both `-policy` and `-policy-file` are omitted.
+Grantseal v2.0.0 defaults to `require-post-quantum` when both `-policy` and `-policy-file` are omitted.
 This default covers signature suites only. To require revocation checks,
 set the list constraints separately. The optional controls below are available
 from v1.5.0. Upgrade the verifier first. The v1.4.x CLI cannot use the new flags.

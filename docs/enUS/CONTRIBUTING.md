@@ -31,7 +31,7 @@ python3 -B -m unittest discover -s scripts -p 'test_*.py'
 The Go command replays the v3 seeds. The cross-check verifies public fixtures,
 then tests both Go → OpenSSL and OpenSSL → Go for v3 licenses and lists.
 Python builds the composite framing for the OpenSSL components. Record the
-OpenSSL version and any unsupported operations. See the [review status](v2-readiness.md).
+OpenSSL version and any unsupported operations. See the [verification guide](v2-readiness.md).
 The last command tests the release and tap helpers offline.
 The Python and OpenSSL checks add no Go runtime dependencies.
 

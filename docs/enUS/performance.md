@@ -4,7 +4,7 @@
 
 Related docs: [README](./README.md) · [architecture](./architecture.md) · [quality & coverage](./quality.md) · [security](../../SECURITY.md)
 
-## Grantseal v2 candidate on Apple M5
+## Grantseal v2.0.0 on Apple M5
 
 On 2026-12-18 we measured [commit `8fdd88c`](https://github.com/soulteary/grantseal/commit/8fdd88c1ba6526d3bf01285890d08f0069d14031) on a MacBook Air with a 10-core Apple M5, macOS 26.5.1 ARM64, Go 1.27.5 and GOMAXPROCS=10. [Raw samples](../benchmarks/2026-12-18-darwin-arm64-v2.json) include the exact build revision and fixture hashes. The device label is supplied by the operator.
 

@@ -2,9 +2,9 @@
 
 [中文](../zhCN/post-quantum.md) · [Compatibility](compatibility.md) · [Migration](migration.md) · [Key management](key-management.md)
 
-**ML-DSA-65 is the default signing suite in the v2.0.0 candidate.**
+**ML-DSA-65 is the default signing suite in Grantseal v2.0.0.**
 The verification default accepts all three ML-DSA parameter sets and the hybrid suite.
-Check [release readiness](v2-readiness.md) before adopting the candidate.
+See the [upgrade and verification guide](v2-readiness.md) for migration steps and interoperability checks.
 The project selected ML-DSA-65 to balance storage and security margin. Go's general-purpose guidance favors ML-DSA-44. Measure on your target devices before committing.
 
 ## Why plan ahead?
@@ -47,7 +47,7 @@ go run ./cmd/license-tool verify -policy require-post-quantum -product acme-app 
   -key-id k1 -pubkey ./_keys/pq/k1-public.key -license pq.lic -revocation pq.rev -json
 ```
 
-Expect `LICENSE_OK`, `protocol_version: 3` and `algorithm: ML-DSA-65`. Inspection verifies authenticity for diagnostics. Only verification evaluates product, time, version, device and supplied revocation constraints. The candidate also accepts this example if `-policy` is omitted. In v1.5.0, specify the policy explicitly for `verify`. Never retry with a weaker preset.
+Expect `LICENSE_OK`, `protocol_version: 3` and `algorithm: ML-DSA-65`. Inspection verifies authenticity for diagnostics. Only verification evaluates product, time, version, device and supplied revocation constraints. Grantseal v2.0.0 also accepts this example if `-policy` is omitted. In v1.5.0, specify the policy explicitly for `verify`. Never retry with a weaker preset.
 
 ## Pin the expected suite in Go
 

@@ -4,7 +4,7 @@
 
 相关文档：[README](./README.md) · [架构](./architecture.md) · [质量与覆盖率](./quality.md) · [安全](../../SECURITY.md)
 
-## v2 候选版本在 Apple M5 上的本地实测
+## Grantseal v2.0.0 在 Apple M5 上的本地实测
 
 2026-12-18 在 MacBook Air 上测试了[提交 `8fdd88c`](https://github.com/soulteary/grantseal/commit/8fdd88c1ba6526d3bf01285890d08f0069d14031)。环境为 10 核 Apple M5、macOS 26.5.1 ARM64、Go 1.27.5、GOMAXPROCS=10。[原始数据](../benchmarks/2026-12-18-darwin-arm64-v2.json)包含构建版本、样本摘要和全部计时。设备名称由操作人员填写。
 

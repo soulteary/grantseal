@@ -3,7 +3,7 @@
 [中文文档](../zhCN/delivery.md) · [CLI guide](./README.md) · [Example manifest](../../examples/batch.json)
 
 Run the following from a fresh checkout on an issuer workstation. Use a test
-ML-DSA-65 key for the examples. If the candidate quick start already created
+ML-DSA-65 key for the examples. If the v2.0.0 quick start already created
 that key, skip key generation. Keep Ed25519 keys in a separate directory.
 `renew` keeps the original suite. Specify `-algorithm` for any suite other than ML-DSA-65 and choose a policy that accepts it.
 For example, use `-algorithm ed25519 -policy legacy-only` for a legacy subscription.

@@ -3,7 +3,7 @@
 [English](../enUS/delivery.md) · [CLI 用法](./README.md) · [批量签发示例](../../examples/batch.json)
 
 以下命令在签发端的仓库根目录运行。示例使用 ML-DSA-65 测试密钥。
-若已按候选版本的快速开始生成该密钥，可跳过生成步骤。旧 Ed25519 密钥应使用单独的目录。
+若已按 v2.0.0 的快速开始生成该密钥，可跳过生成步骤。旧 Ed25519 密钥应使用单独的目录。
 `renew` 保留原签名套件。除 ML-DSA-65 外，均需显式指定 `-algorithm`，并选择允许该套件的验证策略。
 例如，旧版订阅可使用 `-algorithm ed25519 -policy legacy-only`。
 如需将有效的 Ed25519 授权迁移到 v3，参阅[迁移指南](migration.md)。

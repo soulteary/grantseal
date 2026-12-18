@@ -11,9 +11,9 @@ grace periods, clock-rollback detection, and signed revocation lists. Its goal
 is to raise the cost of forgery and offline tampering — not to make software
 uncrackable; see [`../../SECURITY.md`](../../SECURITY.md) for the honest limits.
 
-**Grantseal v2.0.0 candidate.** Default signing uses ML-DSA-65 in protocol v3.
+**Grantseal v2.0.0** uses ML-DSA-65 with protocol v3 by default.
 Default verification requires ML-DSA or a complete hybrid signature. Ed25519 v2
-requires an explicit compatibility policy. See [release readiness](v2-readiness.md),
+requires an explicit compatibility policy. See [upgrade and verification guide](v2-readiness.md),
 [working examples](post-quantum.md),
 [compatibility matrix](compatibility.md), [key management](key-management.md)
 and [migration guide](migration.md). Update clients before distributing v3 files.
@@ -122,7 +122,7 @@ scenario-specific variants. Fields:
 
 ## CLI usage
 
-Run in a fresh checkout of the candidate. The example uses a subscription that starts when
+Run in a clean Grantseal v2.0.0 checkout. The example uses a subscription that starts when
 issued and expires in 2099. Set your actual expiry and maintenance dates for
 production. The `-version` flag names the licensed product version.
 
@@ -160,10 +160,10 @@ go run ./cmd/license-tool version
 ## Install & Docker
 
 The CLI can verify licenses with public keys alone. Restrict signing operations
-to trusted issuers. Build the candidate from this branch with
+to trusted issuers. Build from the repository root with
 `go build -o ./license-tool ./cmd/license-tool`. The channels below provide
 published versions. The Docker example sets both the algorithm and the policy
-explicitly so it works with v1.5.0 and the candidate. Pin a verified image
+explicitly so it works with v1.5.0 and v2.0.0. Pin a verified image
 digest for deployment.
 
 - **Release binary:** download from the
@@ -210,7 +210,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
 ## Verify a release
 
 Wait for the [Release workflow](https://github.com/soulteary/grantseal/actions/workflows/release.yml) to succeed. Web releases may appear before verification finishes.
-Choose a trusted tag in advance. Both examples use the published v1.5.0 release and require Bash, an authenticated GitHub CLI with attestation support and Cosign.
+Choose a trusted tag in advance. Both examples target v2.0.0 and require Bash, an authenticated GitHub CLI with attestation support and Cosign.
 
 The first example downloads the Linux AMD64 archive and related files into a new directory. It checks the signing workflow and tag, requires exactly one matching checksum, verifies the archive and prints its path. Adjust `archive` for another platform. A CycloneDX SBOM is available as a separate `.sbom.cdx.json` asset.
 
@@ -218,7 +218,7 @@ The first example downloads the Linux AMD64 archive and related files into a new
 (
   set -eu
   repo=soulteary/grantseal
-  tag=v1.5.0
+  tag=v2.0.0
   version=${tag#v}
   archive="grantseal_${version}_linux_amd64.tar.gz"
   dir=$(mktemp -d)
@@ -245,7 +245,7 @@ For the container, use Docker Buildx to resolve the version once. Deploy the pri
 (
   set -eu
   repo=soulteary/grantseal
-  tag=v1.5.0
+  tag=v2.0.0
   image="docker.io/$repo:${tag#v}"
   digest=$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}')
   test -n "$digest"

@@ -2,7 +2,7 @@
 
 [English](../enUS/protocol-v3.md) · [冻结的 v2 规范](protocol-v2.md) · [测试向量](../../pkg/license/testdata/v3/) · [客户端策略](compatibility.md)
 
-**Grantseal v2.0.0 候选版采用的稳定的 v3 签名格式。** 与软件 v1.4 引入的实验格式逐字节兼容，无需重新编码或重签已有的合规 v3 文件。默认使用 ML-DSA-65 签发。验证端默认接受下表四种 v3 套件，均须具备匹配的可信公钥。参见[审查进展](v2-readiness.md)。软件版本、签名封装版本和业务载荷版本分别演进。外层版本确定签名方法，内层版本确定业务字段。切换签名算法不改变合同含义。
+**Grantseal v2.0.0 采用稳定的 v3 签名格式。** 与软件 v1.4 引入的实验格式逐字节兼容，无需重新编码或重签已有的合规 v3 文件。默认使用 ML-DSA-65 签发。验证端默认接受下表四种 v3 套件，均须具备匹配的可信公钥。参见[验证指南](v2-readiness.md)。软件版本、签名封装版本和业务载荷版本分别演进。外层版本确定签名方法，内层版本确定业务字段。切换签名算法不改变合同含义。
 
 ## 文件格式
 
@@ -69,4 +69,4 @@ ML-DSA-65 使用 `L` 作为上下文验证 `R`，[RFC 8032 Ed25519](https://www.
 
 [固定样本](../../pkg/license/testdata/v3/) 包含一套历史 Ed25519 文件及四套 v3 文件，只含公钥。每套给出验证时间、规范 UTF-8、`M` 的 Base64URL、授权和撤销该授权的列表。为历史样本显式选择传统策略，为其他样本选择适用的 v3 策略。在指定时间，无列表时结果应为 `LICENSE_OK`，加入列表后为 `LICENSE_REVOKED`。[Go 测试](../../pkg/license/v3_vectors_test.go) 覆盖四种策略。[Python 脚本](../../pkg/license/testdata/v3/verify.py) 独立重建输入并调用 OpenSSL 验证各签名分量。指定 `--live` 时，Go 和 OpenSSL 各自生成新密钥、签发许可与撤销列表，再交由另一方验证。Python 负责编排混合签名输入，OpenSSL 处理两个签名分量。反向测试还覆盖错误上下文和被修改的签名。业务授权仍须执行客户端策略。
 
-Grantseal 自行定义文件封装和业务策略。[RFC 9955](https://www.rfc-editor.org/rfc/rfc9955.html) 属于混合签名的信息性资料。[FIPS 205](https://doi.org/10.6028/NIST.FIPS.205) 定义另一类签名 SLH-DSA，本版本未实现。项目未宣称具备 X.509 证书互操作能力、模块认证或独立审计结论。
+Grantseal 自行定义文件封装和业务策略。[RFC 9955](https://www.rfc-editor.org/rfc/rfc9955.html) 属于混合签名的信息性资料。[FIPS 205](https://doi.org/10.6028/NIST.FIPS.205) 定义另一类签名 SLH-DSA，本版本未实现。该协议规范不代表具备 X.509 证书互操作能力或获得密码模块认证。

@@ -4,7 +4,7 @@
 
 Related docs: [architecture](./architecture.md) · [security](../../SECURITY.md)
 
-This is the legacy Ed25519 format. The Grantseal v2.0.0 candidate defaults
+This is the legacy Ed25519 format. Grantseal v2.0.0 defaults
 to [protocol v3](protocol-v3.md). For v2 files, issue with
 `-algorithm ed25519` and explicitly configure `-policy legacy-only` or
 `-policy legacy-compatible` on the verifier. See [compatibility](compatibility.md).

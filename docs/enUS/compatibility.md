@@ -2,7 +2,7 @@
 
 [中文](../zhCN/compatibility.md) · [Project policy](../../COMPATIBILITY.md) · [Key management](key-management.md) · [Migration](migration.md)
 
-The [v2.0.0 software candidate](v2-readiness.md) defaults to [protocol v3](protocol-v3.md),
+[Grantseal v2.0.0](v2-readiness.md) defaults to [protocol v3](protocol-v3.md),
 introduced in v1.4.0. The v3 signing inputs and the frozen [protocol v2](protocol-v2.md)
 remain unchanged. Both use business schema 2. Existing files need no conversion if
 the verifier has a matching trusted key and a policy allowing the original suite.
