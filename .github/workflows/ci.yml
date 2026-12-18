@@ -121,6 +121,10 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The full checkout above also contains the pinned v1.5.0 commit.
+      - name: Verify both CLI generations with disposable licenses and lists
+        run: python3 -B scripts/check_v1_interop.py
+
       - name: Branch tests and coverage gate
         run: |-
           go test -race -count=1 -covermode=atomic -coverprofile=coverage.out ./cmd/... ./internal/... ./pkg/...

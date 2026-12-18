@@ -29,6 +29,7 @@ go test -count=1 ./internal/suite -run '^TestRFC(8032|10073AppendixE)$'
 go test -count=1 ./pkg/license -run '^Test(PostQuantumInteropVectors|V2ModuleDefaults|HybridRotationReplacesBothComponents|EnvelopeV3StrictGrammar)$'
 go test -race -count=3 ./pkg/license -run '^TestLongTermOfflineDrill$'
 go test -count=1 ./cmd/license-tool -run '^Test(OfflineMigrationDrill|CLIDefaultSuite|CLILegacyRequiresExplicitSelection)$'
+python3 -B scripts/check_v1_interop.py
 python3 -B pkg/license/testdata/v3/verify.py --live
 ```
 
@@ -38,6 +39,7 @@ python3 -B pkg/license/testdata/v3/verify.py --live
 | 混合签名 | 按 [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html) 第 2 至 4、6、9.3 节核对标签、上下文、签名输入、组件顺序和密钥独立生成。[密钥注册](../../pkg/license/verification_key.go)会拒绝在同一 ID 下仅替换一个分量。跨设备和已移出密钥环的历史密钥仍需签发端台账管理。 |
 | 协议 | 核对[签名封装](../../pkg/license/envelope_v3.go)、[许可](../../pkg/license/verifier.go)和[撤销列表](../../pkg/license/revocation.go)的用途、套件、密钥标识、规范编码一致性、资源上限和状态更新前的时间及策略校验。 |
 | 独立算法实现交叉验证 | 本机 macOS ARM64 的 OpenSSL 3.6.3 和 4.0.3 分别通过[双向测试](../../pkg/license/testdata/v3/verify.py)。每轮验证 10 份固定文件、8 份 Go 新签文件和 8 份 OpenSSL 新签文件，Go 另拒绝 24 个错误签名。Python 编排混合签名和部分规范化字段，未测试独立的完整混合签名提供方，也没有形式化证明。 |
+| 客户端回滚 | [双版本测试](../../scripts/check_v1_interop.py)从 v1.5.0 固定提交和当前源码构建两代 CLI，需本地 Git 历史和 tar。各自使用明确策略验证另一方签发的许可和撤销列表，另测候选版五种默认判断。25 项检查仅验证互操作性，部署时仍须保留可信策略。 |
 | 长期离线运行 | [长期测试](../../pkg/license/long_term_drill_test.go)使用模拟可信时间，覆盖原订阅到期、双角色密钥轮换与重叠、旧快照、时钟恢复，以及另一笔独立十年期设备授权的年度冷启动。没有经历真实十年运行，也未验证硬件单调存储。 |
 
 **外部独立审查待完成。** 报告应记录审查人及其独立性、精确提交、工具链、范围、向量来源、测试输出、发现、修订提交和复测结论。审查后应重新核对密钥处理、验证路径及状态管理的变动。项目不宣称已获认证或第三方背书。

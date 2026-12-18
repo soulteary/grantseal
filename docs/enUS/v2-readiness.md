@@ -30,6 +30,7 @@ go test -count=1 ./internal/suite -run '^TestRFC(8032|10073AppendixE)$'
 go test -count=1 ./pkg/license -run '^Test(PostQuantumInteropVectors|V2ModuleDefaults|HybridRotationReplacesBothComponents|EnvelopeV3StrictGrammar)$'
 go test -race -count=3 ./pkg/license -run '^TestLongTermOfflineDrill$'
 go test -count=1 ./cmd/license-tool -run '^Test(OfflineMigrationDrill|CLIDefaultSuite|CLILegacyRequiresExplicitSelection)$'
+python3 -B scripts/check_v1_interop.py
 python3 -B pkg/license/testdata/v3/verify.py --live
 ```
 
@@ -39,6 +40,7 @@ python3 -B pkg/license/testdata/v3/verify.py --live
 | Composite | [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html) §§2–4, 6 and 9.3. Verify the label, context, message representative, component order and independent generation. [Key registration](../../pkg/license/verification_key.go) rejects reuse of a single component even under the same ID. Enforce cross-device and historical separation in issuer records. |
 | Protocol | [Authenticated envelope](../../pkg/license/envelope_v3.go), [license](../../pkg/license/verifier.go) and [list](../../pkg/license/revocation.go). Review domain, suite and key binding, canonical equality, resource bounds, time checks and policy before accepting state. |
 | Independent primitives | [OpenSSL test](../../pkg/license/testdata/v3/verify.py). On local macOS ARM64, OpenSSL 3.6.3 and 4.0.3 each checked 10 fixed documents, 8 new Go documents and 8 new OpenSSL documents in the reverse direction. Go rejected 24 invalid signatures per run. Python supplies the framing and a subset of canonical claims. No independent composite provider or formal proof was tested. |
+| Client rollback | [Two CLI builds](../../scripts/check_v1_interop.py) from the pinned v1.5.0 commit and this checkout. Requires local Git history and tar. Both versions verify the other version’s licenses and lists under explicit policies. Five additional decisions check the candidate defaults. The 25 checks do not authorize reverting a deployed trust policy. |
 | Offline continuity | [Long-term test](../../pkg/license/long_term_drill_test.go). Simulated time covers the original subscription through expiry, separate signing roles, key overlap, stale snapshots, clock recovery and annual cold starts over a separate ten-year device order. Real elapsed time and hardware monotonic storage are outside this test. |
 
 **Pending external review.** Record the reviewer's identity and independence, exact commit and toolchain, scope, vector provenance, test output, findings, remediation commits and retest outcome. Recheck any changes to key handling, verification and state after the review. No certification or third-party endorsement is claimed.
