@@ -47,11 +47,13 @@ go run ./cmd/license-tool verify -policy require-post-quantum -product acme-app 
   -key-id k1 -pubkey ./_keys/pq/k1-public.key -license pq.lic -revocation pq.rev -json
 ```
 
-Expect `LICENSE_OK`, `protocol_version: 3` and `algorithm: ML-DSA-65`. Inspection verifies authenticity for diagnostics. Only verification evaluates product, time, version, device and supplied revocation constraints. The candidate also accepts this example if `-policy` is omitted. The v1.5.0 verifier requires the explicit flag. Never retry with a weaker preset.
+Expect `LICENSE_OK`, `protocol_version: 3` and `algorithm: ML-DSA-65`. Inspection verifies authenticity for diagnostics. Only verification evaluates product, time, version, device and supplied revocation constraints. The candidate also accepts this example if `-policy` is omitted. In v1.5.0, specify the policy explicitly for `verify`. Never retry with a weaker preset.
 
 ## Pin the expected suite in Go
 
-Import `github.com/soulteary/grantseal/v2/pkg/license`. Supply public key text from a trusted release. The following minimal example pins a single suite. For installations requiring revocation, provide a verified provider in `Config.Revocation` as described in [key management](key-management.md). Check the returned error before using any feature.
+Import `github.com/soulteary/grantseal/v2/pkg/license`. Supply public key text from a trusted release. The example pins ML-DSA-65 and omits revocation checks. Check the returned error before using any feature.
+
+`Config.Revocation` supplies an optional provider. To require a specific signed list on every validation, load it with `RevocationPolicy.WithList` and use `NewManager` with `WithSignaturePolicy`, `WithRevocation` and `WithRequiredRevocation`. See [offline client policy](offline-policy.md).
 
 ```go
 func verifyOrder(path, trustedPublicKey string) (license.ValidationResult, error) {

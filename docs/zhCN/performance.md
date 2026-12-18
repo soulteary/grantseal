@@ -18,12 +18,22 @@
 | ML-DSA-87 | 164.12 | 164.42 | 176.54 | 276.38 | 151.83 | 164.08 |
 | Hybrid | 137.38 | 137.71 | 148.50 | 263.92 | 124.96 | 137.46 |
 
+从干净的 Git 工作区根目录执行。可设置 `DEVICE` 记录实际设备型号和 CPU，请勿填写序列号。未设置时只记录系统和架构。
+
 ```sh
-CGO_ENABLED=0 go build -trimpath -buildvcs=true -o /tmp/grantseal-bench ./cmd/grantseal-bench
-for n in 1 2 3 4 5; do
-  /tmp/grantseal-bench -device 'MacBook Air Apple M5' -samples 100 > "bench-$n.json"
-done
+(
+  set -e
+  out=$(mktemp -d)
+  device=${DEVICE:-$(uname -sm)}
+  CGO_ENABLED=0 go build -trimpath -buildvcs=true -o "$out/grantseal-bench" ./cmd/grantseal-bench
+  for n in 1 2 3 4 5; do
+    "$out/grantseal-bench" -device "$device" -samples 100 > "$out/bench-$n.json"
+  done
+  printf '%s\n' "$out"
+)
 ```
+
+> 以下各节保留 v1 系列的历史实测数据。当时默认使用的协议 v2 采用 Ed25519。软件 v2.0.0 默认签发协议 v3 的 ML-DSA-65 许可。
 
 ## v1.5.0 开发版的离线校验与迁移验收
 
@@ -67,7 +77,7 @@ go test ./pkg/license -run '^$' -bench '^Benchmark(Offline|ParseSignaturePolicyJ
 这些计时均不含密钥生成、签名、文件读写及防重放状态持久化。两台主机的运行环境和负载不同，
 请用实际规模的列表在目标设备上复测。
 
-### 默认 v2 路径与 CLI 体积对比
+### 历史协议 v2 路径与 CLI 体积对比
 
 `BenchmarkValidateMemory` 使用独立的 v2 载荷。每台主机各做五组配对测试，逐组交换先后顺序。
 
@@ -78,7 +88,7 @@ go test ./pkg/license -run '^$' -bench '^Benchmark(Offline|ParseSignaturePolicyJ
 | Linux AMD64 | `8f1951d` | 3702944 | 79322 | 79182–80392 | 18074 | 237 |
 | Linux AMD64 | `b84e1fe` | 3739808 | 79454 | 77746–80687 | 18093 | 235 |
 
-默认路径的耗时中位数在 macOS 上下降 0.13%，在 Linux 上增加 0.17%。
+协议 v2 路径的耗时中位数在 macOS 上下降 0.13%，在 Linux 上增加 0.17%。
 两台主机上各自的基线与开发版测量区间均有重叠，无法据此认定速度变化。
 去掉调试信息后，CLI 在 macOS 上增加 33,984 字节（+0.94%），在 Linux 上增加 36,864 字节（+1.00%）。
 
@@ -235,7 +245,7 @@ wc -c ./license-tool
 | `ValidateWithRevocation/entries=100` | 40718 · 18002 · 234 | 118483 · 18006 · 234 |
 | `ValidateWithRevocation/entries=10000` | 40060 · 18031 · 234 | 120881 · 18026 · 234 |
 
-`ValidateMemory` 走默认 v2 路径，五次耗时范围从 38.9–40.6 µs
+`ValidateMemory` 使用当时默认的协议 v2 路径，五次耗时范围从 38.9–40.6 µs
 变为 125.7–165.1 µs。`VerifySignature` 调用 `Manager.Inspect`，
 包含解析和规范化比对。撤销列表在计时前加载。该组使用原有测试载荷和策略，
 请勿直接与上方兼容策略数据比较。测量按版本先后进行，系统负载会影响耗时。

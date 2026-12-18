@@ -4,8 +4,9 @@
 
 以下命令在签发端的仓库根目录运行。示例使用 ML-DSA-65 测试密钥。
 若已按候选版本的快速开始生成该密钥，可跳过生成步骤。旧 Ed25519 密钥应使用单独的目录。
-旧版订阅续期需向 `renew` 传入 `-algorithm ed25519 -policy legacy-only`。
-如需经批准更换算法，参阅[迁移指南](migration.md)。
+`renew` 保留原签名套件。除 ML-DSA-65 外，均需显式指定 `-algorithm`，并选择允许该套件的验证策略。
+例如，旧版订阅可使用 `-algorithm ed25519 -policy legacy-only`。
+如需将有效的 Ed25519 授权迁移到 v3，参阅[迁移指南](migration.md)。
 实际交付前，请按订单调整套餐、额度、维护期和到期日。
 
 ## 检查订单配置
@@ -25,7 +26,7 @@ go build -o ./license-tool ./cmd/license-tool
 
 实际部署时，客户应用调用 `fingerprint.NewDeviceRequest(productID, namespace)`，
 将返回值保存为 JSON，发给签发方。以下演示在同一台机器执行申请和签发，私钥始终留在签发端。
-如果机器缺少可用的硬件标识，生成申请会失败。
+如果设备缺少足够的稳定指纹来源，生成申请会失败。
 
 ```bash
 ./license-tool request -product acme-app -out device.request
@@ -86,7 +87,8 @@ mkdir -p examples/out
 
 ## JSON 和退出码
 
-在 `version`、`verify`、`lint`、`batch` 或 `diff` 子命令后首先传入 `-json`，
+执行 `./license-tool algorithms -json` 可读取 `default_algorithm` 和 `default_policy`。
+在 `version`、`verify`、`lint`、`batch`、`diff` 等子命令后首先传入 `-json`，
 标准输出会返回单个 JSON 对象，诊断信息写到标准错误。默认保留原文本输出。
 有效和宽限状态均返回 `LICENSE_OK`。宽限期内 `remaining_days` 为 0，永久授权为 -1。
 失败时输出 `status=invalid` 及已有的 `LICENSE_*` 错误码，其他错误使用 `CLI_USAGE`
@@ -97,6 +99,8 @@ mkdir -p examples/out
 
 导入 `github.com/soulteary/grantseal/v2/pkg/license`，将含 v3 算法标签的完整可信公钥文本传给
 `PublicKey`。如果许可证绑定了设备，还要传入 `DeviceFingerprint`。
+下例验证产品版本 `1.4.0` 的未绑定授权，未加载撤销列表。
+如需强制检查撤销状态，请[为管理器配置 `WithRequiredRevocation`](offline-policy.md)。
 
 ```go
 func authorize(path, publicKey string) error {

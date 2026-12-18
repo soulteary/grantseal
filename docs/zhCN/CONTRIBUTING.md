@@ -6,14 +6,13 @@
 保持验证器 fail-closed 且不 panic；提交 PR 前运行 `gofmt`、`go vet`、`go build`、
 `go test -race` 以及 fuzz 目标。
 
-分支保护 / PR 流程：`main` 为受保护分支——所有改动均通过 feature/fix 分支的 PR
-合入（禁止直接推送或强制推送），至少需要 1 个评审（单人维护者可在紧急情况下自行
-合并，但需在 PR 留下审计说明），必须通过 CI 检查（`test`/`vet`/`vuln`/`lint` 及覆盖率
-门槛），使用 squash 合并，生成的报告发布到源码历史之外而非提交到 `main`。详见根目录指南。
+通过 feature/fix 分支提交 PR，禁止直接推送源码到 `main` 或改写历史。通过 CI 和至少一次评审后使用 squash 合并。
+单人维护者紧急自行合并时须在 PR 记录原因。PR 不写回报告。
+[独立报告工作流](../../.github/GO-REPORTS.md)仅在受测提交仍是默认分支最新提交时，才可写回五份报告和两份质量文档。
 
 保持 [v2](protocol-v2.md) 和 [v3](protocol-v3.md) 签名输入不变。
 测试默认接受 v3、显式兼容 v2、签名用途、密钥轮换和迁移。
-运行 `go test ./cmd/license-tool -run TestPostQuantumDocumentation` 重放中英文命令。测试密钥只在运行时生成。
+运行 `go test -count=1 ./cmd/license-tool -run '^Test(PostQuantumDocumentation|OfflineMigrationDrill)$'` 重放中英文命令。测试密钥只在运行时生成。
 
 ## 复现 v3 和发布检查
 
@@ -29,6 +28,10 @@ python3 -B -m unittest discover -s scripts -p 'test_*.py'
 第一条命令重放 v3 固定用例。第二条命令检查公开样本，并双向验证 Go 与 OpenSSL 分别签发的 v3 许可和撤销列表。
 OpenSSL 处理各个签名组件，Python 负责复合编码。请记录 OpenSSL 版本和不支持的操作。详见[审查进度](v2-readiness.md)。
 最后一条命令离线检查发布和配方更新逻辑。Python 和 OpenSSL 仅用于测试和发布，Go 运行时保持零第三方依赖。
+
+运行 `go test -count=1 ./pkg/license -run '^TestLongTermOfflineDrill$'` 复现长期离线演练。
+本机安装 Git 和 tar，且仓库历史包含 v1.5.0 的提交 `aa6027a` 时，可执行
+`python3 -B scripts/check_v1_interop.py` 双向验证新旧 CLI 的五种套件。
 
 ## 在目标设备上自检
 

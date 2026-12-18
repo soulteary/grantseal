@@ -5,8 +5,9 @@
 Run the following from a fresh checkout on an issuer workstation. Use a test
 ML-DSA-65 key for the examples. If the candidate quick start already created
 that key, skip key generation. Keep Ed25519 keys in a separate directory.
-For a legacy subscription, `renew` requires `-algorithm ed25519 -policy legacy-only`.
-Use [migration](migration.md) for an approved change of suite.
+`renew` keeps the original suite. Specify `-algorithm` for any suite other than ML-DSA-65 and choose a policy that accepts it.
+For example, use `-algorithm ed25519 -policy legacy-only` for a legacy subscription.
+To move an active Ed25519 license to v3, follow the [migration guide](migration.md).
 Set your own commercial terms and dates before issuing real licenses.
 
 ## Check the order
@@ -28,7 +29,7 @@ maintenance date produce lint warnings. Unknown fields are rejected.
 In a deployed client, call `fingerprint.NewDeviceRequest(productID, namespace)`
 and save its JSON. Send only this file to the issuer. The example below uses
 one workstation for both roles. Only the issuer holds the private key. A
-machine without a usable hardware identifier cannot generate this request.
+machine without sufficient stable fingerprint inputs cannot generate this request.
 
 ```bash
 ./license-tool request -product acme-app -out device.request
@@ -97,7 +98,8 @@ an installed product may use the license.
 
 ## JSON and exit status
 
-Pass `-json` first to `version`, `verify`, `lint`, `batch` or `diff` to get
+Use `./license-tool algorithms -json` to read `default_algorithm` and `default_policy`.
+Pass `-json` first to commands such as `version`, `verify`, `lint`, `batch` or `diff` to get
 one JSON object on stdout. Diagnostics go to stderr. The existing plain text
 remains the default. A valid or grace result has `code=LICENSE_OK`.
 In verified results `remaining_days` is 0 after expiry in grace and -1 for
@@ -110,6 +112,8 @@ Help and success exit 0.
 
 Import `github.com/soulteary/grantseal/v2/pkg/license`. Pass the trusted
 public key text, including its v3 suite tag. Supply `DeviceFingerprint` for bound licenses.
+This example checks an unbound license for product version `1.4.0` without a revocation list.
+For mandatory revocation checks, [configure a manager with `WithRequiredRevocation`](offline-policy.md).
 
 ```go
 func authorize(path, publicKey string) error {

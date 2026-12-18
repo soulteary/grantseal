@@ -4,6 +4,10 @@
 
 相关文档：[架构](./architecture.md) · [安全](../../SECURITY.md)
 
+本文说明旧版 Ed25519 格式。Grantseal v2.0.0 候选版本默认采用[协议 v3](protocol-v3.md)。
+若仍需使用 v2 文件，签发时传入 `-algorithm ed25519`，验证时显式配置
+`-policy legacy-only` 或 `-policy legacy-compatible`。详见[兼容矩阵](compatibility.md)。
+
 本文档是 grantseal v2 wire 格式的**规范性机器协议规格**。它精确记录签发端在
 线路上产出、客户端验证的内容：字节级规范化、信封/payload 语法、签名输入、编码
 规则与兼容性冻结。这不是产品介绍。此处每一条规则都对齐 `pkg/license` 与
@@ -22,8 +26,9 @@
   降级到旧结构。
 - 撤销列表携带独立的 `schema_version`，当前取值为 `RevocationSchemaVersion = 2`。
   相比旧的 v1 结构，v2 增加了防重放元数据（`list_id`、`sequence`、`expires_at`）。
-  v1 列表默认被拒（`LICENSE_UNSUPPORTED_SCHEMA`），仅在显式 `RevocationPolicy.AllowLegacyV1`
-  选择加入时才接受。
+  签名策略允许 Ed25519 后，加载 schema 1 列表还须启用 `RevocationPolicy.AllowLegacyV1`、
+  保持 `MinProtocolVersion == 0` 且不固定列表，否则加载器返回
+  `LICENSE_UNSUPPORTED_SCHEMA`。schema 1 列表不能满足 `WithRequiredRevocation`。
 - 两个版本号相互独立：许可与撤销列表是不同的产物类别，拥有不同的签名域（见 §6）。
 
 ## 2. 规范化表示（Canonical）
@@ -74,11 +79,10 @@ map 按键排序（`"limits":{"a":1099511627776,"m":0,"z":3}`），大整数保�
 
 规则：
 
-- `payload` 是**逐字**携带的规范化字节——客户端解码并验证签发端签名的确切字节，
-  绝不重新序列化，因此签发端与客户端之间没有规范化空隙。
-- 磁盘文件是**美化打印**的 JSON：`MarshalJSONIndent` 使用两空格缩进、
-  `SetEscapeHTML(false)`、无尾随换行。信封外层的缩进不被签名；只有解码出的
-  `payload` 字节被签名。
+- 验签输入由签名域前缀（§6）与解码所得的 `payload` 原字节拼接而成。
+  验签通过后，验证器将载荷重新规范化，逐字节比对（§5）。
+- `MarshalJSONIndent` 使用两空格缩进、`SetEscapeHTML(false)`，不带末尾换行。
+  CLI 可以追加换行。信封外层的空白不参与签名，但计入文件大小上限。
 - 解析（`ParseEnvelope` / `ParseRevocationEnvelope`）会强制大小上限（§10），按严格
   JSON 规则解码（§9），并要求**四个字段全部非空**（`algorithm`/`key_id`/`payload`/
   `signature` 任一为空即 `LICENSE_MALFORMED`）。
@@ -179,11 +183,9 @@ signing_input = domain || canonical_bytes
 - 许可：`grantseal/license/v2\x00`
 - 撤销：`grantseal/revocation/v2\x00`
 
-末尾的 `\x00` 是被签名字节的一部分。域分隔保证为某一产物类别（许可）产生的签名
-永远无法被重放为另一类别（撤销列表），即便攻击者能为两者构造相同的规范化字节。
-更改任一前缀即形成新的签名域，是破坏性的协议变更（§12）。本构建执行一次性干净升级，
-对许可**不**接受无前缀（域分隔之前）的签名；对撤销，会拒绝仅能对裸旧输入验证通过的
-v2-schema 体。
+末尾的 `\x00` 是签名输入的一部分。即使载荷字节相同，许可与撤销列表的签名域也不同。
+更改任一前缀都会破坏协议兼容性（§12）。许可与 schema 2 撤销列表均拒绝仅对裸载荷
+字节生成的签名。只有显式启用的 schema 1 撤销列表兼容路径可接受此类历史签名。
 
 ## 7. Base64URL 规则
 
@@ -191,8 +193,8 @@ v2-schema 体。
 `base64.URLEncoding`（[`pkg/license/envelope.go`](../../pkg/license/envelope.go)）：
 
 - **仅 URL-safe 字母表**（`-` 与 `_`）。标准字母表（`+`、`/`）会被拒绝。
-- **必须带 padding**（`=`），因为使用的是 `URLEncoding`（而非 `RawURLEncoding`），
-  它输出并要求 padding。无 padding 的输入会被拒绝。
+- 编码时不换行，按需添加 `=` 或 `==`。原始字节数为三的倍数时无需填充。
+  v2 解码器容许 JSON 字符串解码后含回车或换行。[v3 信封](protocol-v3.md) 要求规范的 Base64URL 表示。
 - 任何解码错误映射为 `LICENSE_MALFORMED`（如 `invalid base64 payload` /
   `invalid base64 signature`）。
 
@@ -200,9 +202,9 @@ v2-schema 体。
 
 - 所有时间戳是 Go `time.Time`，以 RFC 3339 形式序列化，并按 **UTC** 比较
   （golden 向量中为 `2024-01-02T03:04:05Z`）。
-- 时间比较默认容忍 **±5 分钟**时钟偏移
-  （`DefaultClockSkew`，[`pkg/license/clock.go`](../../pkg/license/clock.go)），
-  可按调用配置。
+- 许可的常规时间比较及未固定列表的新鲜度检查默认容忍 **5 分钟**时钟偏差
+  （`DefaultClockSkew`，[`pkg/license/clock.go`](../../pkg/license/clock.go)）。
+  密钥有效期、算法停用时间以及已固定或强制要求的列表有效窗口均严格按边界检查。迁移检查不允许时钟偏差。
 - 许可时间不变量（静态、安全关键）：
   - `issued_at` 必填且非零。
   - `expires_at` 存在时不得早于 `not_before`，也不得早于 `issued_at`；
@@ -219,8 +221,9 @@ v2-schema 体。
 （[`pkg/license/strictjson.go`](../../pkg/license/strictjson.go)），依次为：
 
 - 解析前先检查**大小上限**（§10）。
-- 在树的任意位置**拒绝重复对象键**（token 级扫描），封堵 JSON 走私/歧义向量。
-- **`DisallowUnknownFields`**——任何不在结构体中的字段都会被拒绝。
+- token 扫描拒绝解码后名称完全相同的重复对象键。
+- `DisallowUnknownFields` 拒绝未知结构体字段。v2 的 Go 解码器允许忽略大小写匹配结构体字段。
+  签发端须严格使用上文定义的字段名。v3 外层信封要求名称精确匹配。
 - **恰好一个顶层值**——值之后的任何尾随 token、值或非空白字节（含 NUL）都会被拒绝。
 
 后果：**任何未知字段都会破坏兼容性。** 不存在向前兼容的"忽略未知"行为。向线路
@@ -296,9 +299,9 @@ flowchart LR
 以便 Rust / Python / Java / Node（或任意其它语言）实现无需链接 Go 即可验证兼容
 性。完整 schema 与消费指南见该目录的 `README.md`。
 
-- 每个向量都由单一的**固定 32 字节 Ed25519 seed** 派生（`vectors.json` 的
-  `seed_hex`）。用这些确切字节做 seed 即可复现记录的公钥与全部签名；仅做验签的
-  实现可忽略 seed，直接用记录的公钥校验记录的签名。
+- 向量使用**固定的 32 字节 Ed25519 测试种子**（`vectors.json` 中的 `seed_hex`），
+  可复现公钥和有效签名。`invalid-signature` 样本特意修改了签名。仅做验签的实现只需公钥。
+  生产环境切勿信任此测试密钥。
 - 每个 `*.json` 向量自成一体：完整信封、精确的 canonical payload 字符串、
   `signing_input_hex`（= `domain ‖ canonical`）、签名、验签公钥、策略输入
   （`product_id` / `now` / skew / 设备指纹），以及 `expected` 结果与稳定的

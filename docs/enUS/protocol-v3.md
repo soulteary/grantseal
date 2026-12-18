@@ -59,8 +59,8 @@ The key file is a single ASCII line. Use `grantseal-public-v3:` or `grantseal-pr
 
 1. Bind purpose, allowed protocols, key ring, suite allowlist and retirement deadlines in trusted client configuration. Check outer grammar and exact suite. A missing protocol field can only select the separate legacy grammar where policy permits. Never retry with a lower protocol after an error.
 2. Require a matching enabled, non-revoked key and verify `M`. Enforce schema, authenticated key ID, canonical equality and the issuance window using signed `issued_at`. Apply algorithm retirement at trusted verification time.
-3. Check license product, time, version, device and revocation policy before granting rights. Only persist rollback state after success. Inspection and metadata routing do not grant rights.
-4. For lists, check the signed list ID, sequence, dates, entry limit, freshness and configured replay store. Advance the sequence when re-signing with a different key. A repeated sequence with different canonical content must fail. V3 does not support legacy v1 lists. The existing authenticated update channel is responsible for delivering the intended list and trust configuration.
+3. Check license product, time, version, device and revocation policy before granting rights. Advance any configured clock rollback state only after a trial or subscription passes these checks. Inspection and metadata routing do not grant rights.
+4. For lists, check the signed list ID, sequence, dates, entry limit and freshness. V3 requires schema 2. Advance the sequence when re-signing with a different key. To reject lower sequences and same-sequence changes across loads, retain trusted history using `RevocationPolicy.StateStore` or the [CLI checkpoint](offline-policy.md). A sequence floor alone cannot detect changes at the same sequence. Deliver lists and trust settings through an authenticated update channel.
 5. Reserve further suites, purposes and signature array shapes for a reviewed extension. Old parsers must reject them. Device requests, approval records and HMAC-protected local state do not become signed v3 files.
 
 ## Interoperability

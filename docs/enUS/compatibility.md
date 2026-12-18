@@ -26,17 +26,17 @@ or `require-hybrid` even when a more permissive mode has a v3 floor.
 
 ## CLI and Go migration
 
-- The CLI defaults to `-algorithm ml-dsa-65` and `-policy require-post-quantum`.
+- New key generation and issuance default to `-algorithm ml-dsa-65`. Verification defaults to `-policy require-post-quantum`.
   `algorithms -json` exposes `default_algorithm` and `default_policy`. Accepting
   only ML-DSA-65 requires an [explicit allowlist](offline-policy.md).
 - `verify` applies its policy to the license and supplied revocation list. The
   same default applies to `inspect`, `diff` and input verification in `renew`.
   These commands do not grant access. Pass `-policy legacy-only` to check v2,
   or `-policy legacy-compatible` for a v2 to v3 comparison.
-- Use `-algorithm ed25519` for legacy key handling and issuance. For a v2 renewal,
-  pass both `-algorithm ed25519` and `-policy legacy-only`. For any renewal the
-  signing suite must match the original. Use `migrate` with an explicit v3
-  target and issuer approval to change from v2 to v3.
+- Use `-algorithm ed25519` for legacy keys and issuance. For v2 renewal, keep
+  that algorithm and choose `-policy legacy-only` or a trusted overlap policy
+  allowing Ed25519. Renewal preserves the original suite. To switch from v2
+  to v3 use `migrate` with an explicit target suite and issuer approval.
 - Update Go imports to `github.com/soulteary/grantseal/v2/pkg/license` and
   `github.com/soulteary/grantseal/v2/pkg/fingerprint`. In this module the
   defaults are `license.DefaultAlgorithm` and `license.DefaultPolicyMode`.

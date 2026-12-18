@@ -45,11 +45,13 @@ go run ./cmd/license-tool verify -policy require-post-quantum -product acme-app 
   -key-id k1 -pubkey ./_keys/pq/k1-public.key -license pq.lic -revocation pq.rev -json
 ```
 
-预期结果为 `LICENSE_OK`、`protocol_version: 3` 和 `algorithm: ML-DSA-65`。`inspect` 验证文件来源，供诊断使用。`verify` 还会校验产品、时间、版本、设备及传入的撤销列表。候选版本省略 `-policy` 也会接受此例。v1.5.0 验证端需要显式指定该参数。禁止自动降低策略重试。
+预期结果为 `LICENSE_OK`、`protocol_version: 3` 和 `algorithm: ML-DSA-65`。`inspect` 验证文件来源，供诊断使用。`verify` 还会校验产品、时间、版本、设备及传入的撤销列表。候选版本省略 `-policy` 也会接受此例。v1.5.0 的 `verify` 命令需要显式指定该参数。禁止自动降低策略重试。
 
 ## Go 客户端限定算法
 
-导入 `github.com/soulteary/grantseal/v2/pkg/license`。公钥文本取自受信任的软件发布包。下例只允许 ML-DSA-65。需要撤销检查的应用还应按[密钥管理指引](key-management.md)把已验证的撤销提供方传入 `Config.Revocation`。使用任何功能前先检查返回的错误。
+导入 `github.com/soulteary/grantseal/v2/pkg/license`。公钥文本取自受信任的软件发布包。下例只允许 ML-DSA-65，未启用撤销检查。使用任何功能前先检查返回的错误。
+
+`Config.Revocation` 可传入撤销提供方。若每次验证都必须使用指定的签名列表，加载时用 `RevocationPolicy.WithList` 固定列表，再通过 `NewManager` 配置 `WithSignaturePolicy`、`WithRevocation` 和 `WithRequiredRevocation`。详见[离线客户端策略](offline-policy.md)。
 
 ```go
 func verifyOrder(path, trustedPublicKey string) (license.ValidationResult, error) {

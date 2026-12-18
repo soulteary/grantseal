@@ -4,8 +4,8 @@
 
 ## Generate, protect and distribute
 
-1. Generate keys on a controlled issuer host with `keygen -algorithm ml-dsa-65` or another approved suite. Allocate a fresh `key_id` per key and purpose. V3 IDs contain 1–128 ASCII letters, digits, underscores, hyphens or dots and start with a letter or digit.
-2. Generate both hybrid components together. Keep each exclusive to that composite for its entire life. Never import a deployed Ed25519 key as a component or reuse an ML-DSA component for standalone signing. A keyring cannot discover reuse across other installations.
+1. Generate keys on a controlled issuer host with `license-tool keygen -algorithm ml-dsa-65 -key-id pq1 -out-dir ./_keys` or another approved suite. Allocate a fresh `key_id` per key and purpose. V3 IDs contain 1–128 ASCII letters, digits, underscores, hyphens or dots and start with a letter or digit.
+2. Generate both hybrid components together. Keep each exclusive to that composite for its entire life. Never import a deployed Ed25519 key as a component or reuse an ML-DSA component for standalone signing. The keyring rejects replacing only one component, even under the same ID. Track past keys and other installations separately to prevent reuse.
 3. Treat seed files and backups as signing keys. Files are encoded, **not encrypted**. Apply least privilege, encrypted backup and restore tests. The CLI reads files. An HSM or isolated signer requires its own integration. Keep raw private material out of source control, logs, support bundles, images and clients.
 4. Ship only public keys inside an authenticated application or trust update. Verify the new key and policy independently of the license. V2 Ed25519 public keys use untagged padded Base64URL. V3 uses `grantseal-public-v3:<wire algorithm>:<padded Base64URL>`. Import the entire text into `KeyRing.AddEncodedKey`.
 

@@ -4,9 +4,10 @@
 
 ## Authorize the order first
 
-`migrate` re-signs an **active Ed25519 v2** order into an explicitly selected v3 suite. It preserves `license_id`, serial, customer, product, edition, features, limits, device bindings, original issuance, activation, expiry, grace, version coverage and metadata. Only `key_id` changes in the signed business payload. Migration neither renews the term nor grants extra rights. The original file remains valid on legacy clients until their trust or revocation state changes.
+`migrate` re-signs an **active Ed25519 v2** order into an explicitly selected v3 suite. It preserves `license_id`, serial, customer, product, edition, features, limits, device bindings, original issuance, activation, expiry, grace, version coverage and metadata. Only `key_id` changes in the signed business payload. Migration neither renews the term nor grants extra rights. Legacy clients may still accept the original while its terms, trust settings and revocation state permit it.
 
-On the trusted issuer, obtain a **current, independently approved** business record. Store the following four fields in `ledger.json` in the protected issuer environment. The sample placeholders must be replaced.
+On the trusted issuer, obtain a **current, independently approved** business record. Store the following four fields in `ledger.json` in the protected issuer environment. Replace the placeholders with approved values. Confirm the source and list signers are still trusted.
+`migrate` uses the individual public keys supplied by the issuer and does not consult device keyrings or retirement settings.
 
 ```json
 {
@@ -30,8 +31,8 @@ This example shares one disposable test key between license and list issuance. I
 The last three commands check the device, initialize its state once and demonstrate routine verification.
 Keep the private keys and ledger on the issuer. Run this rehearsal in a disposable checkout.
 In production give `orders.state` and `orders.state.lock` a protected local directory separate from the incoming
-`next.rev`. After initialization pass `-revocation-state` on every verification. On a provisioned device,
-add `-revocation-state orders.state` to `migrate-check` for a read-only comparison.
+`next.rev`. After initialization pass `-revocation-state` on every verification. On a provisioned device, skip `-init-revocation-state` and add `-revocation-state orders.state` to `migrate-check` for a read-only comparison.
+If the checkpoint still uses Ed25519, [rotate the list signer](offline-policy.md) before enforcing the target policy.
 
 ```bash
 go run ./cmd/license-tool keygen -algorithm hybrid -key-id next -out-dir ./_keys
@@ -66,7 +67,7 @@ A dry run verifies signatures, product, approval, revocation, time and output si
 The target policy defaults to `require-post-quantum` and also accepts `require-hybrid`. The v2 document supplies historical evidence only.
 If Ed25519 has a configured retirement time, check the migration before that cutoff. The new key's issuance window must cover the original `issued_at`.
 
-Only `key_id` may change. Both signatures must verify. The replacement and current list must pass the target policy.
+The target `key_id` must differ from the original. All other signed claims must remain identical. Both signatures must verify. The replacement and current list must pass the target policy.
 Use the real device, product and running version. Acceptance rejects future activation, expiry and grace.
 `status=ready` reports success without private keys, full claims or device fingerprints.
 This unsigned report grants no rights. The check leaves the cache and persistent rollback state unchanged.

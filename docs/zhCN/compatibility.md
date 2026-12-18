@@ -23,14 +23,14 @@ v3 签名输入和已冻结的 [v2 协议](protocol-v2.md) 保持不变，业务
 
 ## CLI 和 Go 接口迁移
 
-- CLI 默认使用 `-algorithm ml-dsa-65` 和 `-policy require-post-quantum`。
+- 生成密钥和签发新授权默认使用 `-algorithm ml-dsa-65`，验证默认使用 `-policy require-post-quantum`。
   运行 `algorithms -json` 查看 `default_algorithm` 和 `default_policy`。
   若只接受 ML-DSA-65，还需设置[算法允许列表](offline-policy.md)。
 - `verify` 对许可和传入的撤销列表执行同一策略。`inspect`、`diff` 和 `renew` 输入验证也采用相同的默认策略，
   这三个命令均不授予访问权限。只检查 v2 时传入 `-policy legacy-only`，跨协议对比时使用 `-policy legacy-compatible`。
-- 操作旧密钥、签发旧许可时显式选择 `-algorithm ed25519`。v2 续期需同时传入
-  `-algorithm ed25519` 与 `-policy legacy-only`。续期必须保持原算法。
-  经批准从 v2 升至 v3 时使用 `migrate` 并显式指定目标算法。
+- 操作旧密钥、签发旧许可时显式选择 `-algorithm ed25519`。续期必须保持原套件。
+  v2 续期还需选择 `-policy legacy-only` 或允许 Ed25519 的可信过渡策略。
+  经批准从 v2 升至 v3 时使用 `migrate` 并显式指定目标套件。
 - 将 Go 导入路径改为 `github.com/soulteary/grantseal/v2/pkg/license` 和
   `github.com/soulteary/grantseal/v2/pkg/fingerprint`。模块默认值为 `license.DefaultAlgorithm`
   和 `license.DefaultPolicyMode`。`NewManager`、`VerifyFile`、`LoadRevocationList` 和

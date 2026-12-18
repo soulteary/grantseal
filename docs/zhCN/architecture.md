@@ -13,13 +13,12 @@
 `internal/suite` 封装标准库签名算法及其复合编码。应用通过 `pkg/license` 使用公钥验签。
 验证器从可信更新渠道取得公钥和本地策略。许可证和撤销列表可以经不受信的介质传输。
 
-关键属性：
-
-- **私钥隔离。** 客户端只 import `pkg/license`；`internal/issuer` 在模块签发端树之外
-  不可被 import。CI 扫描最终发布归档确认无密钥材料，并强制归档白名单。
-- **不受信输入。** 客户端将许可文件、撤销列表、本地回拨状态文件与系统时钟均视为不受
-  信。任何不受信数据在其签名被证明为真之前，都不得改动受信状态（见[验证顺序](#验证顺序)）。
-- **指纹隐私。** 原始硬件标识绝不离开 `pkg/fingerprint`，只暴露散列与类别名。
+- **私钥隔离。** 客户端只部署验证代码和公钥。`license-tool` 同时提供签发命令。
+  Go 限制 `internal/issuer` 只能由其父目录树内的代码导入。
+  CI 检查示例客户端和基准工具的依赖中是否包含该包。
+- **不受信输入。** 签名文件通过认证后方可推进对应的防回滚状态。
+  默认时钟读取本地系统时间，可用 `WithClock` 接入可信时间源。
+- **指纹隐私。** 对外只提供派生指纹或申请码，避免在日志和支持记录中保留原始硬件标识。
 
 ## 信封格式
 
@@ -70,12 +69,11 @@ key_id, revoked_license_ids}`。其当前 `schema_version` 为 `2`
 （`RevocationSchemaVersion`）；完整字段语法见
 [`protocol-v2.md`](./protocol-v2.md) 第 4.4 节。
 
-### golden 向量不含私钥
+### 可复现的测试向量
 
-测试套件固定了 **golden 信封向量**——固定的 `(公钥, 规范化 payload, 签名)` 三元组——
-并断言验签成功、规范化字节逐字节稳定。这些向量**只嵌入公钥**：验签本身从不需要私钥，
-因此私钥永远不会出现在固定数据中。它既记录了传输格式，又能防止规范化被意外改动。
-向量清单见[质量文档](./quality.md)。
+[v3 样本](../../pkg/license/testdata/v3/) 只提供验签公钥。
+[v2 跨语言向量](../../pkg/license/testdata/vectors/v2/) 还公开了用于复现签名的
+Ed25519 测试种子（`seed_hex`）。任何人都能使用该种子签名，生产环境切勿信任测试密钥。
 
 具体而言，[`pkg/license/canonical_golden_test.go`](../../pkg/license/canonical_golden_test.go)
 中的 `TestCanonicalBytesGoldenVectors` 固定了多个 payload 的精确规范化字节序列，因此对
@@ -85,40 +83,32 @@ key_id, revoked_license_ids}`。其当前 `schema_version` 为 `2`
 
 1. `Manager.LoadAndValidate` 读取不超过 64 KiB 的文件，获取受信时间，默认要求传入产品标识。
 2. 严格解析信封，按可信策略和密钥限定协议、用途及算法，拒绝未启用或已撤销的密钥。
-3. 验证签名，核对载荷、密钥标识、签发时间窗口、规范化编码和业务 schema。
-4. 若[强制使用撤销列表](offline-policy.md)，先核对签名列表来源、列表 ID、最低序号及有效窗口。检查字段约束、签发时间、撤销、产品、生效时间、版本和设备，再判断到期与宽限。
+3. 验签后解码载荷。若为 v3，先核对业务 schema。随后检查密钥标识、签发时间窗口和规范化编码。
+4. 对签名撤销列表重新检查签名策略。若[强制使用撤销列表](offline-policy.md)，还须核对列表来源、ID、最低序号及当前有效窗口。再检查许可的 schema、字段约束、签发时间、撤销、产品、生效时间、版本和设备，最后判断到期与宽限。
 5. 仅当试用或订阅许可通过上述检查且已配置防回拨存储时，检查并更新受信时间状态。最后返回只读结果。
 
-回拨状态文件损坏时，按 `license_type` fail-closed：`trial`/`subscription` 直接拒绝
-（`LICENSE_STATE_INTEGRITY_FAILURE`），且损坏状态**绝不会被静默重置**。与时间无关的
-`lifetime` 许可**根本不参与防回拨**——不会为其读取、写入或重置状态文件——因此损坏状态
-永远不会拒绝 lifetime 许可（此为刻意设计）。任一失败路径都返回稳定的 `LICENSE_*`
-错误码；非法输入对受支持入口返回 error 而非 panic（CI 持续以 fuzz/race 验证）。
+已配置防回拨存储时，时间状态文件损坏会导致 `trial` 和 `subscription` 验证返回
+`LICENSE_STATE_INTEGRITY_FAILURE`，验证器保留损坏的文件。`lifetime` 许可跳过该时间
+状态检查，仍须遵守密钥撤销、算法停用及强制撤销列表的有效期要求。
 
 ## 撤销与离线新鲜度
 
-- 撤销列表独立验签，可使用单独的公钥环。v2 使用验证时间检查密钥窗口，v3 使用签名体内的签发时间。
-  `LoadRevocationListWithSignaturePolicy` 同时执行撤销与签名策略。自定义 `RevocationProvider` 由调用方保证可信。
-  载荷与信封中的密钥标识必须一致，条目数受 `MaxRevokedIDs` 限制。
-- 两种协议的 schema 2 列表在签名体内携带 `list_id`、单调递增的 `sequence`、`issued_at` 与 `expires_at`。
-  四个相互独立的属性按顺序分别强制：
-  1. **签名真实性** —— 列表确实来自签发方（在专用撤销签名域下按约定算法验签）。
-  2. **静态结构约束** —— 由 `validateRevocationV2Static` 在认证之后、任何时间相关检查
-     之前**无条件**强制，且不受 `WithoutFreshness` 放宽：`schema_version == 2`、`list_id`
-     非空、`sequence > 0`、`issued_at` 非零、`expires_at` 非 nil、`expires_at` 严格晚于
-     `issued_at`。任一违反返回 `LICENSE_MALFORMED`。因此即便离线回放归档列表，
-     `issued_at`/`expires_at` 的*存在与先后次序*也是硬性要求。
-  3. **分发新鲜度**（时间相关）—— `issued_at` 不得超出偏移地处于未来
-     （`LICENSE_REVOCATION_FROM_FUTURE`），且列表不得超过 `expires_at` 或早于任意配置的
-     `MaxAge`（`LICENSE_REVOCATION_EXPIRED`）。这是**唯一**由
-     `RevocationPolicy.RequireFresh`（默认 **true**）控制的层；
-     `RevocationPolicy.WithoutFreshness()` 是用于回放归档列表的显式、审慎的关闭途径，
-     且*只*放宽这一层。
-  4. **本地防重放** —— 客户端按 `list_id` 持久化已接受的最高 `sequence` 作为高水位，
-     且即便在 `WithoutFreshness` 下也会执行。sequence 低于上次已接受值的列表会被拒绝
-     （`LICENSE_REVOCATION_STALE`）；以相同 sequence 复用但内容不同者按回滚拒绝
-     （`LICENSE_REVOCATION_ROLLBACK`）。若本地状态文件被篡改，检查 fail-closed
-     （`LICENSE_REVOCATION_STATE_INTEGRITY_FAILURE`）。
+- **签名与密钥有效期。** `LoadRevocationList` 和 `LoadRevocationListWithPolicy` 默认要求 v3。
+  如需兼容旧协议，用 `LoadRevocationListWithSignaturePolicy` 显式指定策略。
+  撤销列表使用独立签名域，可使用单独的公钥环。v2 列表按验证时间检查密钥窗口，
+  v3 列表和两种协议的许可均按签名覆盖的 `issued_at` 检查。内外密钥标识必须一致，
+  列表条目数受 `MaxRevokedIDs` 限制。
+- **结构约束。** 不支持的版本返回 `LICENSE_UNSUPPORTED_SCHEMA`。schema 2 要求
+  `list_id` 非空、`sequence` 为正、`issued_at` 非零且 `expires_at` 必须存在并严格晚于
+  `issued_at`，违反这些约束返回 `LICENSE_MALFORMED`。`WithList` 固定列表 ID 和最低序号。
+- **新鲜度。** 加载未固定 ID 的列表时默认允许时钟偏差。使用 `WithList` 后严格按
+  `[issued_at, expires_at)` 校验。`MaxAge` 可进一步限制列表年龄。回放归档时可通过
+  `WithoutFreshness()` 跳过加载时的新鲜度检查，单设 `RequireFresh: false` 无效。
+  `WithRequiredRevocation` 仍要求使用已验签的列表，每次验证都检查列表 ID、最低序号及严格有效窗口。
+- **本地防重放。** 配置 `RevocationPolicy.StateStore` 后，SDK 按列表 ID 记录已接受的
+  最高序号，即使启用 `WithoutFreshness()` 也会拒绝更低序号（`LICENSE_REVOCATION_STALE`）
+  和同序号不同规范内容（`LICENSE_REVOCATION_ROLLBACK`）。未配置存储时 SDK 不保留这段历史。
+  CLI 使用 `-revocation-state` 时另行保存[签名列表检查点](offline-policy.md)。
 - **撤销状态为单进程写者。** `RevocationStateStore` 的并发保证仅在**单进程内**成立。
   `FileRevocationStateStore` 通过包级按路径锁协调同一进程内共享同一路径的多个实例，但
   **不获取操作系统级文件锁**，因此**不**能保护分处不同进程、写同一状态文件的并发写者。
@@ -131,9 +121,9 @@ key_id, revoked_license_ids}`。其当前 `schema_version` 为 `2`
   fail-closed（由 `Close` 释放），但无法察觉第二个操作系统进程。请部署单一写者进程、
   改用自定义原子后端，或拆分为只读副本加单一写者。竞态时序与三种部署形态详见根目录
   `SECURITY.md`。
-- **旧版 v1 列表没有防重放机制。** 接受此类文件必须同时启用允许 Ed25519 v2 的签名策略
-  和 `RevocationPolicy.AllowLegacyV1Revocation()`，生成时需传入 `-algorithm ed25519 -v1`。
-  协议 v3 始终要求 schema 2。
+- **旧版 schema 1 列表没有防重放机制。** 加载时须允许 Ed25519 v2、保持 `MinProtocolVersion == 0`、
+  启用 `RevocationPolicy.AllowLegacyV1Revocation()` 且不固定列表。此类列表无法满足
+  `WithRequiredRevocation`。生成时需传入 `-algorithm ed25519 -v1`。协议 v3 始终要求 schema 2。
 - **离线新鲜度限制。** 客户端仍然只强制执行它当前持有的列表；没有更新的签名列表就无法
   得知更新的撤销。新鲜度窗口限定持有列表可以陈旧到什么程度，但更新列表的分发在带外进行。
 
@@ -147,28 +137,18 @@ key_id, revoked_license_ids}`。其当前 `schema_version` 为 `2`
 
 ## 设备指纹
 
-`pkg/fingerprint` 构建稳定、尊重隐私的设备指纹：
+指纹版本与签名协议版本独立。`pkg/fingerprint` 对每个值去除首尾空白、转小写并折叠内部空白。
+两种方案选取不同的硬件组件。
 
-1. **采集**平台硬件标识（Linux/macOS/Windows + 回退）。每个是一个
-   `Component{Category, value}`，其中 `value` 未导出，因此原始标识不会通过反射/JSON/
-   日志泄露。
-2. **归一化**每个值：trim、转小写、折叠内部空白。
-3. **规范化**：丢弃空值，按 `(category, value)` 确定性排序，前缀加产品命名空间与一个
-   NUL 分隔符，再用 `\n` 连接 `category=value` 行。
-4. **散列**：默认 SHA-256；提供密钥时用 HMAC-SHA256（`ComputeHMAC`）。digest 带
-   `sha256:` / `hmac-sha256:` 算法标签，整个值再加上带版本的方案前缀 `fp:v<N>:`
-   （如 `fp:v1:sha256:<hex>`、`fp:v2:hmac-sha256:<hex>`），因此写入许可证
-   `device_ids` 的值自带其由哪一版指纹方案生成的信息。这样版本无关的默认入口
-   （`ComputeDefault`）可以继续演进而不会悄悄使已签发的设备绑定失配，同时 plain 与
-   keyed、v1 与 v2 输出互不混淆。
+- **v2（默认）。** `ComputeDefault` 和 `ComputeHMACDefault` 过滤空值和已知占位值，
+  按平台优先级选取一个主组件。`RequestCodeDefault` 使用 v2。
+- **v1。** `Compute` 和 `ComputeHMAC` 使用所有非空组件，按类别和值排序。`RequestCode` 使用 v1。
 
-属性与注意：
+两种方案均以产品命名空间和一个 NUL 字节开头，后接用换行符分隔的 `category=value`。
+默认摘要为 SHA-256。HMAC 接口传入非空密钥时使用 HMAC-SHA256。`device_ids` 中的值
+同时标注方案和摘要算法，例如 `fp:v2:sha256:<hex>`。验证已有绑定须沿用签发时记录的指纹方案，
+使用 HMAC 时还须沿用原密钥。指纹用于标识设备，单凭指纹无法认证设备。
 
-- **与顺序无关、按命名空间隔离。** 规范化形式会对组件排序并包含产品命名空间，因此同
-   一设备上的两个产品得到不同指纹，且组件顺序无关紧要。
-- **该散列是身份信号，而非机密。** 它提供设备*身份*，而非认证。
-- **`RequestCode`** 从指纹派生出简短、大写、按短横线分组的申请码，用于激活/支持流程；
-   对同一命名空间+设备是确定性的。
 - **漂移**在 VM/容器或硬件更换/重装后是预期内的，可能导致 `LICENSE_DEVICE_MISMATCH`；
    请提供重绑 / 支持路径。
 - **fail-closed。** 若无可用硬件信息，包会返回 `ErrInsufficientInfo`，绝不伪造随机

@@ -2,7 +2,7 @@
 
 [中文](../zhCN/offline-policy.md) · [Compatibility](compatibility.md) · [Migration](migration.md) · [Security](SECURITY.md)
 
-The v2.0.0 candidate defaults to `require-post-quantum` without a policy file.
+The v2.0.0 candidate defaults to `require-post-quantum` when both `-policy` and `-policy-file` are omitted.
 This default covers signature suites only. To require revocation checks,
 set the list constraints separately. The optional controls below are available
 from v1.5.0. Upgrade the verifier first. The v1.4.x CLI cannot use the new flags.
@@ -38,6 +38,7 @@ slice, which denies every suite. A retirement date for `ed25519` applies only to
 Set a separate `hybrid` deadline to retire the composite.
 
 `verify`, `inspect`, `diff`, `renew` and `migrate-check` accept one `-policy-file` or one `-policy`.
+`migrate-check` accepts only `require-post-quantum` or `require-hybrid` as its target mode.
 An unreadable or invalid file stops the command. A malformed policy returns exit 2 with
 `LICENSE_SIGNATURE_POLICY`. A document denied under a valid policy returns exit 1.
 Only `verify` enforces runtime authorization. See the [tested commands](migration.md).
@@ -50,13 +51,14 @@ An ID must match exactly, with no leading or trailing space. The minimum is a po
 A separate `-revocation-keyring` restricts the list signer. Preserve all revoked IDs when rotating keys.
 
 1. Parse trusted settings with `license.ParseSignaturePolicyJSON`. Stop on errors.
-2. Use `RevocationPolicy.WithList("orders", 4)` with `LoadRevocationListWithSignaturePolicy`.
+2. Use `license.RevocationPolicy{}.WithList("orders", 4)` with `LoadRevocationListWithSignaturePolicy`.
    This checks the signed schema-2 identity and sequence before updating replay state.
    With freshness enabled, the list must satisfy `issued_at <= now < expires_at`, including on first install.
    Leave freshness enabled for production. `VerifiedRevocationInfo` returns a snapshot of authenticated metadata.
 3. Configure `NewManager` with `WithSignaturePolicy`, `WithRevocation` and `WithRequiredRevocation("orders", 4)`.
-   Each `Validate` or `CheckMigration` enforces the same exact time window with no skew or grace,
-   even for a perpetual license or an archived provider. A missing, legacy or custom provider cannot satisfy this requirement.
+   Each `Validate` or `CheckMigration` enforces the exact list validity window with no skew or grace,
+   even for a perpetual license or an archived provider. A missing list, a schema-1 list or a custom provider cannot satisfy this requirement.
+   A schema-2 list signed with Ed25519 is eligible only if the verifier explicitly permits protocol v2.
    Rebuild the provider and manager after updating keys, policy or the list.
 4. Use `CheckMigration` during rollout to compare signed terms. Then run `Validate` for every authorization.
    The [Go integration test](../../pkg/license/offline_policy_test.go) exercises this flow with a revoked order.
@@ -88,8 +90,15 @@ process exits. A missing, invalid or inaccessible checkpoint or lock also return
 Never delete state to retry. Use local storage with protected directory permissions or Windows ACLs.
 Do not rely on these locks for shared network storage. Unsupported lock platforms reject this option.
 
-For a planned rotation, accept a newer list under the new signer while the old signer remains trusted.
-Then retire the old key. If a key was compromised, or the saved list cannot be authenticated, stop and
+For a planned move from Ed25519 to v3, keep both list signers in `-revocation-keyring` during the approved overlap.
+Run `verify` with `-revocation-state orders.state` and an approved transition policy that permits both signatures.
+For example, use `-policy legacy-compatible` if no further restrictions apply. Otherwise supply the approved
+`-policy-file` with its allowlist and retirement dates. Provide a new v3 list with the same ID, a higher
+sequence and all outstanding revocations.
+Confirm that the checkpoint has advanced before retiring the old signer and enforcing the target policy.
+`migrate-check` only reads the checkpoint.
+
+If a key was compromised, or the saved list cannot be authenticated, stop and
 reconcile the latest sequence independently. Provision a fresh path and a new signed list with a higher
 trusted floor. Never restore trust in a compromised key for recovery. Protect against restoring older
 disk images separately. Signatures alone cannot show that a signed file is the most recent one.

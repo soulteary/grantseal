@@ -10,11 +10,10 @@ forgery and offline tampering**, not to make software uncrackable. It provides:
 - **Origin authentication and integrity** for licenses and revocation lists via
   ML-DSA or hybrid v3 signatures over domain-separated canonical payloads.
   Ed25519 v2 requires explicit compatibility.
-- A **fail-closed** client verifier that returns stable `LICENSE_*` codes on
-  every supported entry point instead of panicking on malformed input
-  (continuously exercised by the race detector and fuzz targets in CI).
-- Physical separation of private-key logic (`internal/issuer`) from client code
-  (`pkg/license`), enforced by Go's `internal/` mechanism.
+- Fail-closed authorization. Handle every error, including errors outside the
+  [SDK code registry](pkg/license/errors.go).
+- Client verification using trusted public keys. The issuer keeps signing keys
+  in a separate, controlled environment.
 
 It explicitly does **not** provide confidentiality of the license contents
 (payloads are readable), protection against a modified client binary, or
@@ -24,10 +23,10 @@ protection against a privileged (root/admin) local adversary.
 
 | Boundary | Trusted side | Untrusted side | Enforced by |
 | -------- | ------------ | -------------- | ----------- |
-| Private key material | Issuer machine (`internal/issuer` + CLI) | Everything shipped to customers | Go `internal/` (clients cannot import `internal/issuer`); CI scans the final release archives for key material and enforces an archive allowlist |
+| Signing keys | Trusted issuer system | Clients, logs and distributed artifacts | Clients use public keys. External applications cannot directly import `internal/issuer`. CI checks the archive allowlist. |
 | Signature verification | Embedded public key(s) in the client `KeyRing` | The license file, revocation list, and their transport | `pkg/license` verifies the selected suite over domain-separated canonical bytes |
-| Anti-rollback state | HMAC key derived from a built-in secret + device fingerprint | The on-disk state file | HMAC-SHA256 tag checked with `subtle.ConstantTimeCompare` — **tamper-evident** against ordinary file edits, **not** secret storage (the built-in secret is recoverable from the binary; see [Clock & rollback limits](#clock--rollback-limits)) |
-| Time source | Caller-supplied clock / `TrustedTimeProvider` | The local system clock | Rollback high-water-mark heuristic (naive rollback only) |
+| Optional clock rollback state | Application-supplied HMAC key | Local state file | HMAC-SHA256 detects edits. A valid older snapshot can still be restored. See [clock limits](#clock--rollback-limits). |
+| Time source | `SystemClock` by default or a caller-supplied `TrustedTimeProvider` | Environment controlled by a local administrator | Check clock availability and optionally persist a high-water mark |
 | Device identity | Hashed fingerprint categories | Raw hardware identifiers | `pkg/fingerprint` never exports or logs raw values |
 
 The verifier processes **untrusted input**. No untrusted data is allowed to
@@ -40,16 +39,16 @@ the signature verifies (see [architecture](docs/enUS/architecture.md#verificatio
 | Threat | Protection | Residual risk / limits |
 | ------ | ---------- | ---------------------- |
 | **Forgery** — mint a license that verifies | The client checks signatures against trusted keys and configured policy | Depends on the private key staying secret and the public key reaching the client through a trusted channel |
-| **Tampering** — edit edition/expiry/limits/device list | Signature covers the **complete canonical payload**; any change yields `LICENSE_SIGNATURE_INVALID` | None for the signed bytes; unsigned transport metadata is not authenticated |
+| **Tampering** — edit edition, expiry, limits or device list | The signature authenticates the complete canonical claims. Parsing, key and policy checks can also reject the file. | The signature does not protect unrelated transport metadata. |
 | **Algorithm / schema downgrade** | V2 accepts only Ed25519. V3 binds suite, purpose, key ID and protocol to the signed payload. No fallback | A compatibility policy still accepts approved old keys until retired |
 | **Key substitution / splicing** | The payload `key_id` must equal the envelope `key_id`; unknown/disabled/out-of-window keys are rejected | Relies on correct key-ring configuration by the client |
-| **Naive clock rollback** — move the clock back to dodge expiry | Integrity-protected local state records a trusted-time high-water mark; large backward jumps report `LICENSE_CLOCK_ROLLBACK` | Detects, does not prevent; a root/admin adversary can delete state or manipulate time beyond the heuristic |
+| **Clock rollback** | With `WithRollbackStore`, a backward jump beyond tolerance returns `LICENSE_CLOCK_ROLLBACK` on an otherwise valid trial or subscription | A privileged user can delete or restore state and manipulate time |
 | **Resource exhaustion** | Independent size caps (`MaxLicenseFileSize`, `MaxRevocationFileSize`, `MaxRollbackStateSize`), a revoked-ID cap (`MaxRevokedIDs`), payload entry/length caps, and `DisallowUnknownFields` with trailing-data rejection | Bounds work; does not bound attacker retries |
 | **Version-coverage bypass** | Version-constraint checks are **fail-closed**: a constrained license with no/unparseable running version is rejected as `LICENSE_VERSION_UNSUPPORTED` | Callers must pass `ProductVersion` whenever a constraint may be present |
-| **Revocation** — keep using a revoked license offline | Licenses and revocation lists are both signed and verified client-side | **Offline freshness limit:** a client only knows about revocations in the list it currently holds; there is no online freshness guarantee (see below) |
+| **Offline revocation** | Configure a required signed list, keep its sequence floor current and update the list before expiry | No list is required by default. A disconnected client cannot learn about newer revocations. |
 | **Binary patching / reverse engineering** | — | **Out of scope.** A determined attacker can patch the client to skip verification; combine with obfuscation / server-side checks for high-value assets |
 
-## Cryptography red lines (enforced in code)
+## Cryptography and implementation requirements
 
 - **Protocol v2 accepts only Ed25519.** Protocol v3 permits the registered ML-DSA suites
   and the RFC 10073 ML-DSA-65 + Ed25519 composite. Both components must verify.
@@ -65,29 +64,26 @@ the signature verifies (see [architecture](docs/enUS/architecture.md#verificatio
 - `limits` are range-validated; negative/overflowing values are rejected.
 - License files use **atomic writes** (temp file + `rename`) and default to
   **not overwriting** existing files.
-- Validation results are **read-only**; the verifier is **fail-closed** and
-  returns a stable `LICENSE_*` error on every supported entry point instead of
-  panicking on malformed input — a property continuously exercised by the CI
-  race detector and fuzz targets rather than asserted as an absolute guarantee.
-- Logs are redacted: no private keys, no raw hardware identifiers, no full
-  sensitive license bodies.
+- Grant access only after successful validation and the required feature and
+  quota checks. CI exercises malformed inputs with fuzz tests and runs race checks.
+- Exclude signing keys, hardware identifiers and full license bodies from logs.
+  `inspect` intentionally prints claims. Treat its output as sensitive.
 
 ## Private-key isolation (verifiable architecture)
 
-The isolation is a property you can verify, not a promise:
-
-- Clients import **only** `pkg/license` plus their embedded **public** keys.
-  The issuer uses `internal/issuer` and `internal/suite`. External clients
-  cannot import these packages. The public verification API accepts no signing secrets.
-- `keygen` writes the private key with mode `0600` and refuses to print it or
-  overwrite an existing key without `-force`.
-- Golden test vectors embed only public keys, canonical payloads, and
-  signatures — never a private key (see
-  [architecture](docs/enUS/architecture.md#envelope-format)).
-- CI scans the **final release archives** for private-key material (PEM
-  private-key headers, `*-private.key` names) and enforces an **archive
-  allowlist** (`ci-recipes grantseal check-archive-allowlist`) so only the intended files
-  ship and a key cannot be included by accident.
+- External applications use `pkg/license`. Go restricts direct imports of
+  `internal/issuer` and `internal/suite` to the Grantseal tree. The SDK uses
+  shared suite code for verification. No signing key is required by the verifier.
+- `license-tool` includes both signing and public-key verification commands.
+  `keygen` requests mode `0600` for private keys on Unix. Restrict Windows ACLs.
+  Replacement requires `-force`. The two files are not replaced as a single
+  transaction. After an interrupted or failed rotation, compare the public key
+  derived by `public-key` with the expected key before distribution.
+- The [v2 test vectors](pkg/license/testdata/vectors/v2/README.md) publish a
+  throwaway Ed25519 seed for reproduction. Never trust these keys in production.
+- The [release workflow](.github/workflows/release.yml) checks the source tree,
+  enforces an archive allowlist on the pre-publication build and compares archive
+  hashes after upload. These checks cannot detect every possible embedded secret.
 
 ## Post-quantum transition
 
@@ -128,8 +124,9 @@ with fresh validation.
 ## Key lifecycle
 
 - **Generate** keys with `license-tool keygen` on a trusted issuer machine.
-- **Store** private keys in a secrets manager / HSM in production. Never commit
-  them; never bake them into a container image.
+- **Store** signing keys in controlled storage. The CLI reads key files.
+  Using a non-exportable HSM key requires a separate integration. Keep production
+  keys out of source control, logs, client builds and container images.
 - **Rotate** by issuing new licenses under a new `key_id` while keeping old
   public keys in the client `KeyRing`, so previously issued licenses keep
   validating.
@@ -145,34 +142,31 @@ holds; it cannot learn about newer revocations without a fresh, signed list. To
 tighten freshness, distribute updated revocation lists over a signed OTA channel
 and/or add online revocation checks for high-value assets.
 
-V2 list key windows use verification time. V3 list key windows use signed
-issuance time. Both use schema 2 claims and enforce the following layers.
+Ed25519 list key windows use verification time. V3 list key windows use signed
+issuance time. For current schema 2 lists, both paths apply the following checks.
 
 1. **Signature authenticity** — verify the suite against the trusted list key and the
    revocation signing domain. Check canonical bytes before installing the list.
-2. **Static structural invariants** (`validateRevocationV2Static`) — enforced
-   **unconditionally**, regardless of freshness: `schema_version == 2`, non-empty
-   `list_id`, `sequence > 0`, non-zero `issued_at`, non-nil `expires_at`, and
-   `expires_at` strictly after `issued_at`. Violations return `LICENSE_MALFORMED`.
-   So `issued_at` being *present and non-zero* is now structurally required for
-   every v2 list, even for a deliberate offline replay.
-3. **Freshness** (time-relative) — `issued_at` not in the future beyond skew,
-   `now` not past `expires_at + skew`, and the optional `MaxAge` bound. This is
-   the only layer relaxed by `WithoutFreshness` (used for deliberate offline
-   replay of an archived list); it does **not** relax signature authenticity,
-   strict/canonical parsing, the static structural invariants, or anti-replay.
-4. **Anti-replay** (local high-water mark) — when a `StateStore` is configured,
-   a lower sequence is rejected (`LICENSE_REVOCATION_STALE`) and a reused
-   sequence with different content is rejected (`LICENSE_REVOCATION_ROLLBACK`);
-   this runs even under `WithoutFreshness`. The state store is a
-   **single-process writer** — see
-   [Revocation state store: concurrency & deployment](#revocation-state-store-concurrency--deployment).
+2. **Structure and list policy** — require a supported schema, non-empty
+   `list_id`, positive `sequence`, nonzero `issued_at` and a later `expires_at`.
+   Unsupported schemas can return `LICENSE_UNSUPPORTED_SCHEMA`. Invalid schema 2
+   list structure returns `LICENSE_MALFORMED`. Enforce any configured ID and floor.
+3. **Freshness at load** — ordinary loading allows clock skew. With a pinned
+   list, the validity interval is `issued_at <= now < expires_at` without skew.
+   A positive `MaxAge` adds an age limit. `WithoutFreshness` skips these load-time
+   comparisons for archival use. Keep archival state separate from live replay state.
+4. **Replay state** — a configured `StateStore` rejects a lower sequence
+   (`LICENSE_REVOCATION_STALE`) or the same sequence with a different payload
+   digest (`LICENSE_REVOCATION_ROLLBACK`), including during archival loading.
+   The [SDK file store](#revocation-state-store-concurrency--deployment) needs
+   a single writer process.
 
-The `issued_at`/`expires_at` fields therefore serve two roles: their *presence
-and ordering* is a hard structural requirement (layer 2), while their comparison
-against the current clock is the relaxable freshness window (layer 3). There is
-still no online freshness guarantee — a client only knows about the list it
-holds (Roadmap).
+At validation time, `Manager` checks the signature policy of an SDK-loaded signed
+list. With `WithRequiredRevocation`, it also requires a verified schema 2 list,
+its configured ID and minimum sequence, and the exact validity interval on
+every use, including lifetime licenses and lists loaded with `WithoutFreshness`.
+Reload lists after key or policy changes. A custom provider is trusted by the
+application and cannot satisfy the required-list option.
 
 ## Revocation state store: concurrency & deployment
 
@@ -225,13 +219,12 @@ must still come from the deployment (shape 1 or 3) or a cross-process backend
 
 ## Fingerprint privacy & drift
 
-- `pkg/fingerprint` derives a fingerprint from stable hardware identifiers by
-  **normalizing** them (trim/lowercase/whitespace-collapse), sorting them
-  deterministically, scoping by a product namespace, and hashing with SHA-256
-  (or HMAC-SHA256 when a key is supplied).
-- The hash is a **non-cryptographic identity signal**, not a secret: it provides
-  device *identity*, not authentication. Raw hardware values are never exported,
-  returned, or logged — only the hash and the category names leave the package.
+- `ComputeDefault` uses fingerprint v2, selecting a primary identifier by
+  platform priority. `Compute` retains the v1 scheme that combines the collected
+  components. Recompute the original scheme for existing bindings.
+- The fingerprint is scoped by product namespace and hashed with SHA-256
+  or HMAC-SHA256. Treat it as a linkable device identifier. It does not
+  authenticate the device. Fingerprint results omit raw hardware values.
 - **Drift** is expected in VMs, containers, or after hardware changes /
   reinstalls; the fingerprint may change and cause `LICENSE_DEVICE_MISMATCH`.
   Provide a re-binding / support path (show the request code from
@@ -239,10 +232,13 @@ must still come from the deployment (shape 1 or 3) or a cross-process backend
 
 ## Clock & rollback limits
 
-- The anti-rollback state remembers the highest trusted time observed and
-  detects large backward jumps (`LICENSE_CLOCK_ROLLBACK`). It **detects**, it
-  does not **prevent**: a privileged user can delete the state file or otherwise
-  manipulate the environment.
+- `Manager` uses the system clock by default. Use `WithClock` for a trusted
+  time source. Failure to obtain trusted time during validation returns
+  `LICENSE_CLOCK_ROLLBACK`.
+- To detect backward jumps across validations, configure `WithRollbackStore`
+  with a store from `NewRollbackStore`. Share the same store instance across
+  concurrent validations. Its mutex only coordinates that instance. A jump
+  beyond the configured tolerance returns `LICENSE_CLOCK_ROLLBACK`.
 - If the state file is corrupt, the policy is **fail-closed by
   `license_type`**: `trial`/`subscription` are rejected
   (`LICENSE_STATE_INTEGRITY_FAILURE`) and the corrupt state is **never silently
@@ -251,40 +247,34 @@ must still come from the deployment (shape 1 or 3) or a cross-process backend
   nor reset for it — so a corrupt state cannot deny a lifetime license (by
   design; do not rely on this path to detect clock tampering for lifetime
   licenses).
-- The HMAC key should be derived from a built-in secret **and** a device
-  fingerprint (`DeriveRollbackKeyStrict`) so state cannot be transplanted
-  between machines.
-- **Scope of the HMAC tag — tamper-evident, not tamper-proof.** The built-in
-  secret ships inside the client binary, so this mechanism is **tamper-evidence
-  against ordinary file modification** (an editor, a script, a copied state
-  file), **not** secure local secret storage. It is **not** cryptographically
-  impossible to forge: a local high-privilege attacker who reverse-engineers the
-  binary can recover the built-in secret, combine it with the device
-  fingerprint, and reconstruct the key to mint a valid tag. That adversary is
-  **out of scope** (see the binary-patching row above and the Goals section);
-  the tag exists to make casual, unprivileged tampering detectable, not to
-  defeat a determined local attacker.
+- Supply a protected HMAC key. `DeriveRollbackKeyStrict` can bind a secret to
+  a non-empty device fingerprint. The caller is responsible for secret quality.
+  A secret embedded in a client binary can be recovered by a privileged user.
+- HMAC detects edits while the key remains protected. It cannot detect deletion
+  or restoration of an entire previously valid snapshot. Protect the state
+  directory and use an independent trusted reference where rollback matters.
 
 ## `inspect` is diagnostics, not authorization
 
-`license-tool inspect` verifies the signature and prints the payload for
-**diagnostics only**. It performs **no** policy checks (time, device, product,
-version, revocation). A successful `inspect` does **not** mean a license would
-pass validation — always gate on `verify` / `LoadAndValidate`, never on
-`inspect`.
+`license-tool inspect` verifies the signature under the selected signature
+policy, including configured algorithm retirement, and prints the claims.
+It skips entitlement checks such as activation, expiry, device binding,
+product, version and revocation. Authorize with `verify` or
+`Manager.LoadAndValidate` and apply the application's feature and limit checks.
 
 ## Deployment checklist
 
-- [ ] Private keys live only on trusted issuer machines / a secrets manager or
-      HSM; never in git, images, logs, or client builds.
-- [ ] Clients embed only the required **public** keys; old public keys are kept
-      in the ring across rotations.
+- [ ] Production signing keys stay on trusted issuer systems. Check permissions
+      and confirm each key pair before distributing public keys.
+- [ ] During rotation retain only the public keys and algorithms still authorized
+      for the deployment. Remove or revoke compromised keys.
 - [ ] Public keys reach clients over a trusted channel (shipped with the signed
       binary, or a signed OTA update).
 - [ ] Callers pass `ProductID` and `ProductVersion` whenever a product/version
       constraint may be present (version checks are fail-closed).
-- [ ] The anti-rollback HMAC key is derived from a built-in secret **and** a
-      device fingerprint (`DeriveRollbackKeyStrict`).
+- [ ] If clock rollback detection is required, configure and protect the store
+      and its HMAC key. For mandatory revocation, pin the list ID and sequence
+      floor and track later accepted sequences independently.
 - [ ] The client branches on `license.CodeOf(err)` and offers recovery paths
       (renew, re-bind, re-import); it does not ignore verification errors.
 - [ ] For high-value assets, pair offline verification with obfuscation and/or

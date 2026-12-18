@@ -17,7 +17,7 @@ requires an explicit compatibility policy. See [release readiness](v2-readiness.
 [working examples](post-quantum.md),
 [compatibility matrix](compatibility.md), [key management](key-management.md)
 and [migration guide](migration.md). Update clients before distributing v3 files.
-See the [v1.5.0 offline deployment guide](offline-policy.md) for trusted policy files,
+See the [offline deployment guide](offline-policy.md) for trusted policy files,
 required revocation lists and device acceptance.
 
 ## Architecture
@@ -26,14 +26,15 @@ required revocation lists and device acceptance.
 pkg/license/       client-side verification (public keys only, fail-closed)
 pkg/fingerprint/   cross-platform device fingerprint
 internal/suite/    signature algorithms and composite encoding
-internal/issuer/   issuer-side signing (private keys; unimportable by clients)
-cmd/license-tool/  issuer CLI
+internal/issuer/   private-key operations on the issuer
+cmd/license-tool/  issuance, verification and diagnostics
+cmd/grantseal-bench/  local benchmarks using public fixtures
 examples/          client integration + batch-issue config
 ```
 
-The Go `internal/` mechanism guarantees a client that imports `pkg/license`
-cannot import `internal/issuer`, so private-key logic never links into a client
-binary.
+Go restricts direct imports of these internal packages to code within the Grantseal tree.
+The SDK uses `internal/suite` for verification. Install only trusted verification keys
+and policy on clients. Keep all production signing keys on the issuer.
 
 Runnable examples and multi-scenario issue/verify configs live in
 [`../../examples/README.md`](../../examples/README.md).
@@ -67,16 +68,14 @@ V3 public keys carry a suite tag. Both formats encode binary data with padded Ba
 
 ## Verification flow
 
-1. Read the license (up to 64 KiB) and check the expected product is set.
+1. Read the license (up to 64 KiB), obtain the time and check the expected product is set by default.
 2. Verify the signature under trusted policy and keys. Check the signed
    payload's key ID, the key's validity at issuance and the canonical encoding.
-3. Validate the schema, fields, issuance time, revocation, product ID,
-   activation time, version and device binding. Determine expiry and grace.
+3. Check the signed list's suite if supplied. If a list is required, enforce its identity, sequence floor and validity window. Then check license fields, revocation, product, activation, version, device binding, expiry and grace.
 4. When a rollback store is configured, check and persist its state only for
    valid or in-grace trials and subscriptions. A corrupt state file returns
    `LICENSE_STATE_INTEGRITY_FAILURE`. Lifetime licenses leave the file untouched.
-5. Return a read-only `ValidationResult`. Branch on the stable `LICENSE_*` code
-   for any error.
+5. Use the read-only `ValidationResult` only on success. Handle all errors, including unrecognized ones.
 
 ## Issue config
 
@@ -85,8 +84,7 @@ The `issue` command reads a JSON config and signs it into a license. See
 example and [`../../examples/scenarios/`](../../examples/scenarios/) for
 scenario-specific variants. Fields:
 
-- **`key_id`** *(required)* — ID of the signing key; must match the private key
-  passed to `issue` and is recorded in the envelope. Example: `"k1"`.
+- **`key_id`** *(required)* — Signing key ID recorded in the claims and envelope. Register the matching public key under this ID on clients. Example `"k1"`.
 - **`product_id`** *(required)* — Product this license is for; the client
   rejects a mismatch with `LICENSE_PRODUCT_MISMATCH`. Example: `"acme-app"`.
 - **`customer_id`** — Stable customer identifier. Example: `"cust_00042"`.
@@ -97,11 +95,8 @@ scenario-specific variants. Fields:
 - **`license_type`** *(required)* — One of `trial`/`subscription`/`lifetime`
   (whitelist). **Time constraint:** `trial` and `subscription` **must** carry
   `expires_at`; `lifetime` **must not** carry `expires_at` and never expires.
-- **`not_before`** *(optional)* — RFC3339 UTC activation time. Before it the
-  license yields `LICENSE_NOT_YET_VALID`. Must not precede `issued_at`.
-- **`expires_at`** — RFC3339 UTC hard expiry. **Required** for `trial`/
-  `subscription`; **omit** for `lifetime`. Must not be earlier than `issued_at`
-  (the issuer statically rejects such configs as `LICENSE_MALFORMED`).
+- **`not_before`** *(optional)* — RFC3339 UTC activation time, no earlier than `issued_at`. Normal validation allows clock skew before activation.
+- **`expires_at`** — RFC3339 UTC expiry, required for `trial` and `subscription`. Omit it for `lifetime`. It must not precede `issued_at`. Normal validation accounts for clock skew and any grace period.
 - **`grace_period_days`** — Integer `0`–`3650`; extends usability past
   `expires_at` (status `grace`) before `LICENSE_EXPIRED`.
 - **`features`** — String array of granted feature flags; unioned with the
@@ -130,8 +125,7 @@ issued and expires in 2099. Set your actual expiry and maintenance dates for
 production. The `-version` flag names the licensed product version.
 
 ```bash
-# Generate a key pair into a gitignored dir (private key stays local, mode 0600).
-# ./_keys is gitignored; never commit a private key.
+# Create a private key locally (Unix mode 0600). Never commit it.
 go run ./cmd/license-tool keygen -key-id k1 -out-dir ./_keys
 
 # Print the public key from a private key
@@ -163,8 +157,8 @@ go run ./cmd/license-tool version
 
 ## Install & Docker
 
-`license-tool` is the **issuer-side** binary and holds private-key logic, so it
-is meant for authorized issuers only. Build the candidate from this branch with
+The CLI can verify licenses with public keys alone. Restrict signing operations
+to trusted issuers. Build the candidate from this branch with
 `go build -o ./license-tool ./cmd/license-tool`. The channels below provide
 published versions. The Docker example sets both the algorithm and the policy
 explicitly so it works with v1.5.0 and the candidate. Pin a verified image
@@ -181,9 +175,9 @@ brew install soulteary/tap/grantseal
 
 - **Docker:** `docker pull soulteary/grantseal:latest`
 
-> **Private-key safety.** The image never bundles `keys/` or any `*.key` file.
-> Mount your private key at runtime with `-v` (read-only) — never bake it into
-> an image — and keep it on a trusted issuer machine.
+> **Private-key safety.** Keep signing keys on the issuer. Use a writable directory
+> for key generation, a read-only private key mount for issuance and only the public
+> key for verification. Use fresh directories for this example.
 
 ```bash
 # Use separate host directories for the keys and the issued license.
@@ -211,40 +205,64 @@ docker run --rm --user "$(id -u):$(id -g)" \
   -product acme-app -version 1.4.0
 ```
 
-## Verify a release (supply chain)
+## Verify a release
 
-Tag-driven releases promote a draft after verification. For releases created
-through the GitHub UI, wait for the [Release workflow](https://github.com/soulteary/grantseal/actions/workflows/release.yml)
-to complete before downloading. Verify the signed checksums and provenance below.
+Wait for the [Release workflow](https://github.com/soulteary/grantseal/actions/workflows/release.yml) to succeed. Web releases may appear before verification finishes.
+Choose a trusted tag in advance. Both examples use the published v1.5.0 release and require Bash, an authenticated GitHub CLI with attestation support and Cosign.
+
+The first example downloads the Linux AMD64 archive and related files into a new directory. It checks the signing workflow and tag, requires exactly one matching checksum, verifies the archive and prints its path. Adjust `archive` for another platform. A CycloneDX SBOM is available as a separate `.sbom.cdx.json` asset.
 
 ```bash
-# Keyless signature over checksums.txt (then check your archive's SHA-256).
-cosign verify-blob \
-  --certificate checksums.txt.pem --signature checksums.txt.sig \
-  --certificate-identity-regexp '^https://github.com/soulteary/grantseal/\.github/workflows/release\.yml@refs/tags/v.*$' \
-  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-  checksums.txt
-sha256sum -c --ignore-missing checksums.txt
+(
+  set -eu
+  repo=soulteary/grantseal
+  tag=v1.5.0
+  version=${tag#v}
+  archive="grantseal_${version}_linux_amd64.tar.gz"
+  dir=$(mktemp -d)
+  cd "$dir"
+  gh release download "$tag" --repo "$repo" --pattern 'checksums.txt*' --pattern "$archive*"
+  identity="https://github.com/$repo/.github/workflows/release.yml@refs/tags/$tag"
+  issuer=https://token.actions.githubusercontent.com
+  cosign verify-blob --certificate checksums.txt.pem --signature checksums.txt.sig \
+    --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" checksums.txt
+  awk -v file="$archive" '$2 == file { print; n++ } END { exit n != 1 }' checksums.txt > selected.sha256
+  if command -v sha256sum >/dev/null; then
+    sha256sum -c selected.sha256
+  else
+    shasum -a 256 -c selected.sha256
+  fi
+  gh attestation verify "$archive" --repo "$repo"
+  printf "%s/%s\n" "$dir" "$archive"
+)
+```
 
-# Keyless image signature.
-cosign verify \
-  --certificate-identity-regexp '^https://github.com/soulteary/grantseal/\.github/workflows/release\.yml@refs/tags/v.*$' \
-  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-  soulteary/grantseal:<version>
+For the container, use Docker Buildx to resolve the version once. Deploy the printed digest only after both checks succeed. The workflow can skip image attestation if it cannot resolve the digest. Treat missing evidence as an incomplete verification.
 
-# SLSA build provenance for the archive and the image.
-gh attestation verify grantseal_<version>_<os>_<arch>.tar.gz --repo soulteary/grantseal
-gh attestation verify oci://soulteary/grantseal:<version> --repo soulteary/grantseal
-
-# CycloneDX SBOM (published as a release asset).
-jq '.metadata.component.name' grantseal_<version>_<os>_<arch>.tar.gz.sbom.cdx.json
+```bash
+(
+  set -eu
+  repo=soulteary/grantseal
+  tag=v1.5.0
+  image="docker.io/$repo:${tag#v}"
+  digest=$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}')
+  test -n "$digest"
+  pinned="docker.io/$repo@$digest"
+  cosign verify --certificate-identity "https://github.com/$repo/.github/workflows/release.yml@refs/tags/$tag" \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com "$pinned"
+  gh attestation verify "oci://$pinned" --repo "$repo"
+  printf "%s\n" "$pinned"
+)
 ```
 
 ## Client integration (library)
 
 Import `github.com/soulteary/grantseal/v2/pkg/license`. Supply the full public key line,
 including the `grantseal-public-v3:` prefix. To verify existing Ed25519 files,
-configure the [compatibility policy](compatibility.md) explicitly.
+configure the [compatibility policy](compatibility.md) explicitly. This example
+does not require a revocation list or persist time across restarts. Configure
+[`WithRequiredRevocation`](offline-policy.md) and [`WithRollbackStore`](../../SECURITY.md#clock--rollback-limits)
+when you need those checks.
 
 ```go
 func authorize(trustedPublicKey string, seatsInUse int64) error {
@@ -259,7 +277,7 @@ func authorize(trustedPublicKey string, seatsInUse int64) error {
         ProductVersion: "1.4.0",
     })
     if err != nil {
-        // license.CodeOf(err) yields a stable LICENSE_* code for UX
+        // Use license.CodeOf(err) for known SDK errors. Reject unknown failures too.
         return err
     }
 
@@ -269,13 +287,7 @@ func authorize(trustedPublicKey string, seatsInUse int64) error {
         // (CodeFeatureDenied is a Go alias resolving to the same wire code)
         return err
     }
-    if err := res.CheckLimit("max_seats", seatsInUse); err != nil {
-        // license.CodeOf(err) == license.CodeLimitExceeded ("LICENSE_LIMIT_EXCEEDED")
-        // Note: an undeclared limit key is treated as UNLIMITED (returns nil).
-        return err
-    }
-    // Fail-closed alternative: RequireLimit rejects an undeclared key with
-    // CodeLimitRequired and a negative current with CodeInvalidLimits.
+    // Require a declared limit. Use CheckLimit only if a missing key means unlimited.
     if err := res.RequireLimit("max_seats", seatsInUse); err != nil {
         // license.CodeOf(err) == CodeLimitExceeded / CodeLimitRequired / CodeInvalidLimits
         return err
@@ -315,12 +327,10 @@ fields:
 `Manager.InvalidateCache()` to clear it. `Manager.GetDeviceRequestCode(ns)`
 delegates to `pkg/fingerprint` for an activation/request code.
 
-> **`CachedResult` is not an authorization decision.** It exists only for
-> history display, diagnostics, and non-security UI. The cache is cleared at the
-> start of every `Validate`/`LoadAndValidate` and is fail-closed when the
-> trusted clock errors (it returns `(ValidationResult{}, false)` rather than
-> falling back to the wall clock). Any current authorization decision MUST
-> re-run `Validate`/`LoadAndValidate`; never gate access on a cached result.
+> **Use `CachedResult` for diagnostics only.** A failed validation clears the cache.
+> If the cached license or a required list has an expiry, a clock error makes
+> the cached result unavailable. An unbounded result may be returned without
+> consulting the clock. Run `Validate` or `LoadAndValidate` for each access decision.
 
 > **Feature-gate error code.** The stable wire code emitted by `RequireFeature`
 > is `LICENSE_FEATURE_UNAVAILABLE`. The Go source exposes two identifiers,
@@ -334,15 +344,13 @@ See [`../../examples/client/main.go`](../../examples/client/main.go).
 
 ## Error codes
 
-Every failure path returns a stable, machine-readable `LICENSE_*` code (see
-[`../../pkg/license/errors.go`](../../pkg/license/errors.go)). These strings are
-part of the public contract and are safe to switch on for UX. Use
-`license.CodeOf(err)` to extract one. Note that `LICENSE_FEATURE_UNAVAILABLE` is
-surfaced in Go under two identifiers (`CodeFeatureUnavailable` and its alias
-`CodeFeatureDenied`) but is a single wire code:
+The [SDK error codes](../../pkg/license/errors.go) are a stable public contract.
+`license.CodeOf(err)` returns an empty string for nil or an error that does not wrap
+a `*license.Error`. Always check `err` first. CLI usage and operational failures can
+also have non-license codes. `CodeFeatureUnavailable` and `CodeFeatureDenied`
+share the same wire value.
 
-- **`LICENSE_OK`** — Validation succeeded. *Trigger:* a valid, in-window license.
-  *UX:* proceed; optionally surface remaining days / edition.
+- **`LICENSE_OK`** — The requested operation succeeded. A successful `inspect` or `migrate-check` does not authorize access.
 - **`LICENSE_FILE_NOT_FOUND`** — The license file path does not exist. *Trigger:*
   missing or wrong path on first run. *UX:* prompt the user to import/select a
   license file.
@@ -354,19 +362,15 @@ surfaced in Go under two identifiers (`CodeFeatureUnavailable` and its alias
 - **`LICENSE_UNSUPPORTED_ALGORITHM`** — Unknown algorithm or a protocol/key mismatch.
   *Trigger:* wrong/forged algorithm field. *UX:* reject as invalid.
 - **`LICENSE_SIGNATURE_POLICY`** — Check the trusted policy, minimum protocol and retirement cutoff. Never retry with weaker requirements.
-- **`LICENSE_MIGRATION_DENIED`** — Issuer approval is absent or mismatched. Reconcile the original order.
+- **`LICENSE_MIGRATION_DENIED`** — Check the issuer approval and compare the authenticated source and replacement terms, including the key ID change.
 - **`LICENSE_UNSUPPORTED_SCHEMA`** — Unsupported payload schema or protocol version. *Trigger:* a
   license issued by a newer/older incompatible tool. *UX:* prompt to upgrade the
   app or obtain a compatible license.
 - **`LICENSE_KEY_UNKNOWN`** — The envelope `key_id` is not in the client's key
   ring. *Trigger:* license signed by a key the app does not embed. *UX:* treat
   as invalid; may indicate a wrong build/channel.
-- **`LICENSE_KEY_DISABLED`** — The signing key exists but is disabled in the
-  ring. *Trigger:* operator retired the key. *UX:* ask the user to obtain a
-  re-issued license.
-- **`LICENSE_KEY_REVOKED`** — The signing key is outside its validity window /
-  revoked in the ring. *Trigger:* key rotation/compromise. *UX:* request a
-  re-issued license.
+- **`LICENSE_KEY_DISABLED`** — The key is disabled or fails its validity window. Licenses and v3 lists use the signed issuance time. Ed25519 lists use verification time. Check the configured window before reissuing.
+- **`LICENSE_KEY_REVOKED`** — The key ring marks this key as revoked. Obtain a replacement under an authorized key.
 - **`LICENSE_SIGNATURE_INVALID`** — Signature does not verify over the canonical
   payload. *Trigger:* tampered payload or wrong public key. *UX:* reject as
   invalid/forged.
@@ -384,9 +388,7 @@ surfaced in Go under two identifiers (`CodeFeatureUnavailable` and its alias
   suggest checking the system clock.
 - **`LICENSE_EXPIRED`** — Past `expires_at` (and grace period, if any).
   *Trigger:* trial/subscription lapsed. *UX:* prompt to renew; show expiry date.
-- **`LICENSE_CLOCK_ROLLBACK`** — Detected system time earlier than the trusted
-  high-water mark. *Trigger:* clock tampering to dodge expiry. *UX:* warn about
-  the clock; block time-bound features.
+- **`LICENSE_CLOCK_ROLLBACK`** — Trusted time is unavailable or a configured clock rollback store detected a backward jump beyond tolerance. Refuse access and check the time source.
 - **`LICENSE_DEVICE_MISMATCH`** — The running device fingerprint is not bound.
   *Trigger:* license moved to another machine. *UX:* show a device request code
   and ask the user to re-bind.
@@ -411,9 +413,7 @@ surfaced in Go under two identifiers (`CodeFeatureUnavailable` and its alias
 - **`LICENSE_LIMIT_EXCEEDED`** — A usage counter exceeds its declared limit
   (returned by `CheckLimit`). *Trigger:* e.g. seats over `max_seats`. *UX:* show
   the limit and prompt to upgrade.
-- **`LICENSE_STATE_INTEGRITY_FAILURE`** — The anti-rollback state file is corrupt
-  and the policy is fail-closed. *Trigger:* tampered/corrupt state for a
-  `trial`/`subscription` license. *UX:* reject; may require re-activation.
+- **`LICENSE_STATE_INTEGRITY_FAILURE`** — Clock rollback state could not be configured, authenticated, read or persisted. Investigate storage and integrity before retrying.
 - **`LICENSE_LIMIT_REQUIRED`** — A strict limit check (`RequireLimit` /
   `CheckLimitStrict`) queried a limit key the license does not declare. *Trigger:*
   a typo'd or forgotten limit key. *UX:* fail-closed so an undeclared limit is
@@ -423,20 +423,13 @@ surfaced in Go under two identifiers (`CodeFeatureUnavailable` and its alias
 - **`LICENSE_REVOCATION_STALE`** — The signed sequence falls below the configured minimum or the highest sequence already recorded.
   *Trigger:* replay of an older revocation list. *UX:* keep the newer known
   state; reject the stale list.
-- **`LICENSE_REVOCATION_FROM_FUTURE`** — A revocation list's `issued_at` is
-  further in the future than the tolerated clock skew. *Trigger:* wrong clock or
-  forged future list. *UX:* reject the list.
-- **`LICENSE_REVOCATION_EXPIRED`** — A revocation list's `expires_at` is in the
-  past (beyond tolerated skew): the distribution is too old to trust. *Trigger:*
-  a stale published list. *UX:* fetch a fresh list.
+- **`LICENSE_REVOCATION_FROM_FUTURE`** — The list is not yet valid. Pinned freshness checks and required lists use `issued_at` without skew. Ordinary loading allows clock skew.
+- **`LICENSE_REVOCATION_EXPIRED`** — The list expired or exceeded `MaxAge` on load. Pinned freshness checks and required lists reject at `expires_at` without skew. Ordinary loading allows clock skew. Supply a fresh signed list.
 - **`LICENSE_REVOCATION_ROLLBACK`** — A revocation list reuses a previously seen
   sequence but carries a different payload digest. *Trigger:* content
   substitution at an already-accepted sequence. *UX:* reject; the local state is
   unchanged.
-- **`LICENSE_REVOCATION_STATE_INTEGRITY_FAILURE`** — The local revocation
-  high-water state store is corrupt or fails its HMAC check. *Trigger:*
-  tampered/corrupt revocation state. *UX:* fail-closed; the state is not
-  overwritten.
+- **`LICENSE_REVOCATION_STATE_INTEGRITY_FAILURE`** — The SDK replay store failed a state check or the CLI could not lock, authenticate or persist its signed checkpoint. Check the saved list and trusted keys before recovery. Never reset the sequence floor to bypass a failure.
 
 > **Backward-compat alias:** `CodeFeatureDenied` is a Go-identifier alias for
 > `CodeFeatureUnavailable`; both resolve to the single stable wire code

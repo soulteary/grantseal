@@ -14,7 +14,10 @@ batch of **scenario configs**, then run `verify` (optionally with a revocation
 list / device fingerprint / version) and **automatically assert** that each
 scenario's `status` / `code` matches expectations.
 
-One-shot run:
+Run from the repository root. The script performs 12 checks across 10 configurations.
+`-version 1.4.0` is the protected product version. Use a disposable checkout because the
+script replaces scenario outputs and stores a test private key under `examples/out/`.
+Keep that directory out of distribution packages.
 
 ```bash
 bash examples/run-scenarios.sh
@@ -63,7 +66,7 @@ explicitly.
 - **08b** `scenarios/08-version-constraint.json` — version out of range;
   `-version 3.0.0` → `invalid` / `LICENSE_VERSION_UNSUPPORTED`.
 - **09** `scenarios/09-revoked.json` — revoked;
-  `-revocation out/revocation.lic` → `invalid` / `LICENSE_REVOKED`.
+  `-revocation examples/out/revocation.lic` → `invalid` / `LICENSE_REVOKED`.
 - **10** `scenarios/10-product-mismatch.json` — product mismatch;
   `-product other-app` → `invalid` / `LICENSE_PRODUCT_MISMATCH`.
 
@@ -73,10 +76,8 @@ explicitly.
 
 ### About the expired / grace timing (important)
 
-The issuing pipeline **rejects** a certificate whose `expires_at` predates
-`issued_at` during static validation (`LICENSE_MALFORMED`, see
-`pkg/license/model.go`). So you **cannot directly issue an already-expired
-certificate** — you cannot use an absolute past time like `2020`.
+The `issue` command sets `issued_at` to the current time. Static validation rejects
+an earlier `expires_at` (`LICENSE_MALFORMED`, see `pkg/license/model.go`).
 
 The verification pipeline also uses a **±5 minute clock skew** by default
 (`DefaultClockSkew`, see `pkg/license/clock.go`): a license is only "expired"
@@ -88,9 +89,8 @@ for `expired` / `grace`, shrinking the boundary to a dozen seconds.
 Combining both points, `expired` / `grace` use "**short TTL + small clock skew +
 wait until after expiry, then verify**":
 
-- at issue time, `expires_at` is set to a **near-future** time (placeholder
-  `__EXPIRES_AT__` replaced by the script at runtime with `now +
-  SHORT_TTL_SECONDS`, default 8s) so it passes static validation;
+- before issuing the batch, the script replaces `__EXPIRES_AT__` in both configurations
+  with one shared expiry of `now + SHORT_TTL_SECONDS` (default 8s).
 - the script waits until `now > expires_at + 2s` before running
   `verify -clock-skew 2s`.
 - `02-grace.json` has a large `grace_period_days` (still within the window) →
@@ -108,7 +108,7 @@ small skew + buffer). Tunable via env vars:
 SHORT_TTL_SECONDS=8 SKEW_SECONDS=2 WAIT_BUFFER_SECONDS=3 bash examples/run-scenarios.sh
 ```
 
-- `SHORT_TTL_SECONDS`: seconds after issue until expiry (default 8);
+- `SHORT_TTL_SECONDS` sets the shared expiry offset before issuance (default 8 seconds). Increase it on slow machines.
 - `SKEW_SECONDS`: clock skew passed to `verify -clock-skew` (default 2);
 - `WAIT_BUFFER_SECONDS`: extra buffer after crossing the skew boundary
   (default 3).
@@ -148,7 +148,8 @@ v2 命令行默认使用 ML-DSA-65 签发，验证端默认要求后量子签名
 `verify`(可带吊销列表 / 设备指纹 / 版本)跑出对应结果,并**自动断言**每个场景的
 `status` / `code` 是否符合预期。
 
-一键运行:
+请在仓库根目录运行。脚本使用 10 份配置执行 12 项检查。`-version 1.4.0` 指受保护产品的版本。
+请使用临时工作副本，脚本会覆盖示例输出，并在 `examples/out/` 中保存测试私钥。请勿将此目录打包分发。
 
 ```bash
 bash examples/run-scenarios.sh
@@ -181,7 +182,7 @@ bash examples/run-scenarios.sh
 | 07b | `scenarios/07-device-single.json` | 单设备绑定 · 指纹不匹配（有效但不同的版本化指纹） | `-device fp:v2:sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff` | `invalid` | `LICENSE_DEVICE_MISMATCH` |
 | 08a | `scenarios/08-version-constraint.json` | 版本范围内 | `-version 1.4.0` | `valid` | `LICENSE_OK` |
 | 08b | `scenarios/08-version-constraint.json` | 版本超范围 | `-version 3.0.0` | `invalid` | `LICENSE_VERSION_UNSUPPORTED` |
-| 09 | `scenarios/09-revoked.json` | 已吊销 | `-revocation out/revocation.lic` | `invalid` | `LICENSE_REVOKED` |
+| 09 | `scenarios/09-revoked.json` | 已吊销 | `-revocation examples/out/revocation.lic` | `invalid` | `LICENSE_REVOKED` |
 | 10 | `scenarios/10-product-mismatch.json` | 产品不匹配 | `-product other-app` | `invalid` | `LICENSE_PRODUCT_MISMATCH` |
 
 > 说明:`verify` 成功时退出码为 0、`code` 为 `LICENSE_OK`;失败场景退出码非 0,
@@ -189,9 +190,8 @@ bash examples/run-scenarios.sh
 
 ## 关于 expired / grace 的时间构造(重要)
 
-签发管线在静态校验阶段会**拒绝** `expires_at` 早于 `issued_at` 的证书
-(`LICENSE_MALFORMED`,见 `pkg/license/model.go`)。因此**无法直接签发一份"已经
-过期"的证书**——不能用 `2020` 这类过去的绝对时间。
+`issue` 命令将 `issued_at` 设为当前时间。静态校验会拒绝 `expires_at` 早于 `issued_at` 的许可证
+（`LICENSE_MALFORMED`，见 `pkg/license/model.go`）。
 
 同时,验证管线**默认**使用 **±5 分钟时钟偏移**(`DefaultClockSkew`,见
 `pkg/license/clock.go`),即只有当 `now - skew > expires_at` 时才判定为过期。为
@@ -202,8 +202,7 @@ bash examples/run-scenarios.sh
 综合以上两点,本示例对 `expired` / `grace` 采用「**短有效期 + 小时钟偏移 + 等待到
 过期后再 verify**」的方式:
 
-- 签发时把 `expires_at` 设为"签发后不久"的**将来**时间(占位符 `__EXPIRES_AT__`
-  由脚本在运行时替换为 `now + SHORT_TTL_SECONDS`,默认 8s),从而通过静态校验;
+- 批量签发前，脚本将两份配置中的 `__EXPIRES_AT__` 替换为同一个到期时间 `now + SHORT_TTL_SECONDS`（默认 8 秒）。
 - 脚本等待至 `now > expires_at + 2s`，再执行 `verify -clock-skew 2s`。
 - `02-grace.json` 的 `grace_period_days` 很大(仍在宽限窗口内)→ `status=grace`;
 - `03-expired.json` 的 `grace_period_days=0`(已过硬到期)→ `code=LICENSE_EXPIRED`。
@@ -217,7 +216,7 @@ bash examples/run-scenarios.sh
 SHORT_TTL_SECONDS=8 SKEW_SECONDS=2 WAIT_BUFFER_SECONDS=3 bash examples/run-scenarios.sh
 ```
 
-- `SHORT_TTL_SECONDS`:签发后多少秒过期(默认 8);
+- `SHORT_TTL_SECONDS` 设置签发前计算到期时间时使用的偏移量（默认 8 秒），较慢的机器可调大此值。
 - `SKEW_SECONDS`:传给 `verify -clock-skew` 的时钟偏移秒数(默认 2);
 - `WAIT_BUFFER_SECONDS`:越过偏移边界后的额外缓冲(默认 3)。
 

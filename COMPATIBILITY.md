@@ -50,8 +50,10 @@ version for the module; a bump of any surface below is reflected there.
     (MAJOR bump)** and must ship a migration note here and in `CHANGELOG.md`.
     (The historical `schema_version = 1` → `2` clean break predates `1.0.0`;
     see the *Version policy* section above.)
-  - Legacy v1 revocation lists are rejected **by default** and only accepted
-    with an explicit policy permitting Ed25519 plus `AllowLegacyV1Revocation()`.
+  - Legacy schema 1 revocation lists require `LoadRevocationListWithSignaturePolicy`,
+    a policy permitting Ed25519 with no protocol floor, explicit
+    `AllowLegacyV1Revocation()` and no list pin. They cannot satisfy
+    `WithRequiredRevocation`. CLI `verify` rejects them.
   - Legacy **v0.1.0 license payloads** (`schema_version = 1`) are **no longer
     accepted**. With an explicit v2 policy, the rejection path is as follows. v0.1.0 signed the canonical
     payload **directly, with no signing-domain prefix**, whereas the current
@@ -84,9 +86,20 @@ v2 撤销密钥窗口以验证时间为准，v3 以签名体内的签发时间�
 | Operation / 操作 | v1.5.0 | v2.0.0 candidate / 候选版本 |
 | --- | --- | --- |
 | Signing / 签发 | Ed25519 v2 | ML-DSA-65 v3 |
-| `verify`, `NewManager`, `VerifyFile`, `LoadRevocationList` | `legacy-only` | `require-post-quantum` |
+| `verify`, `NewManager`, `VerifyFile`, `LoadRevocationList`, `LoadRevocationListWithPolicy` | `legacy-only` | `require-post-quantum` |
 | `inspect`, `diff`, `renew` input / 输入 | `legacy-compatible` | `require-post-quantum` |
 | Go module / 模块 | `github.com/soulteary/grantseal` | `github.com/soulteary/grantseal/v2` |
+
+These are signing and signature verification defaults. Required lists and clock
+rollback storage are separate opt-ins. The low-level `Verifier.Verify` remains
+v2-only. `migrate` requires an explicit v3 target. `migrate-check` accepts only
+`require-post-quantum` or `require-hybrid`.
+
+表中列出签发与验签的默认值。强制撤销列表和时钟防回拨存储均需另行配置。
+底层 `Verifier.Verify` 仍只处理协议 v2。`migrate` 必须显式指定 v3 目标签名套件。
+`migrate-check` 只接受 `require-post-quantum` 或 `require-hybrid`。
+旧版 schema 1 撤销列表仅限 Go SDK 显式兼容，要求允许 Ed25519、未设置协议下限、
+启用 `AllowLegacyV1Revocation()` 且未固定列表，不能用于强制撤销或 CLI `verify`。
 
 During [migration](docs/enUS/migration.md), set `-algorithm ed25519` for old keys
 and issuance, and choose `-policy legacy-only` for v2 or `-policy legacy-compatible`

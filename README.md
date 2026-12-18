@@ -53,25 +53,26 @@ model and limits.
 - Rely on the system clock being trustworthy against a root/admin adversary.
   Rollback detection catches naive backward jumps, not a privileged attacker.
 
-### Evidence, not slogans
+### Verification checks
 
 | Claim | How you can verify it |
 | ----- | --------------------- |
 | Zero third-party dependencies | `go.mod` has no `require` block for external modules; build with `go build ./...`. |
 | Explicit algorithm policy | `pkg/license/signature_policy.go` restricts acceptable suites. Hybrid verification requires both signatures. |
-| Private keys never link into a client | Clients import `pkg/license`; issuer operations use `internal/issuer` and `internal/suite`. CI scans the final release archives for key material and enforces an archive allowlist. |
-| Signature covers the whole payload | Deterministic canonical JSON is signed verbatim; any edit yields `LICENSE_SIGNATURE_INVALID`. See [`architecture`](./docs/enUS/architecture.md). |
-| Fail-closed error reporting | The verifier returns a stable `LICENSE_*` code on every supported entry point instead of panicking on malformed input (continuously fuzz/race verified in CI). |
-| Golden envelope vectors carry no private key | Test vectors embed only public keys, canonical payloads, and signatures. See [`architecture`](./docs/enUS/architecture.md#envelope-format). |
+| Public-key verification | `pkg/license` accepts verification keys. The release workflow checks archive contents against an allowlist. Keep production signing keys on trusted issuer systems. |
+| Signed claims | Both protocols authenticate canonical claims with a purpose-specific domain. A malformed file or disallowed suite can be rejected before signature verification. See [architecture](./docs/enUS/architecture.md). |
+| Error handling | Check the error before granting access. Use `license.CodeOf(err)` for recognized SDK errors and deny access on unknown failures. |
+| Reproducible test vectors | The [v2 fixtures](./pkg/license/testdata/vectors/v2/README.md) include a public test seed. Never use the fixture keys in production. |
 
 ### Components
 
 | Package / Command      | Role                                                                 |
 | ---------------------- | -------------------------------------------------------------------- |
-| `pkg/license`          | **Client-side** verification only. Public keys, signature checking, validation orchestration, fail-closed. **Never contains private keys.** |
+| `pkg/license` | Client SDK for public-key verification, entitlement checks and optional revocation and clock rollback checks. |
 | `pkg/fingerprint`      | Cross-platform device fingerprint (Linux/macOS/Windows + fallback).  |
 | `internal/issuer`      | **Issuer-side** private-key logic (keygen, signing, issuing, revocation lists). Isolated via Go `internal/`. |
-| `cmd/license-tool`     | Issuer CLI: `keygen`, `public-key`, `lint`, `request`, `issue`, `batch`, `renew`, `diff`, `verify`, `inspect`, `fingerprint`, `revoke-list`, `algorithms`, `migrate`, `migrate-check`, `version`. |
+| `cmd/license-tool`     | Issuance and verification CLI: `keygen`, `public-key`, `lint`, `request`, `issue`, `batch`, `renew`, `diff`, `verify`, `inspect`, `fingerprint`, `revoke-list`, `algorithms`, `migrate`, `migrate-check`, `version`. |
+| `cmd/grantseal-bench` | Local benchmark tool built from source. See [performance](./docs/enUS/performance.md). |
 | `examples/`            | Client integration & batch-issue config examples. See [`examples/README.md`](./examples/README.md). |
 
 ### Quick start
@@ -119,8 +120,6 @@ func authorize(trustedPublicKey string, seatsInUse int64) error {
             // prompt the user to renew; show the expiry date
         case license.CodeDeviceMismatch:
             // show a device request code and ask the user to re-bind
-        case license.CodeClockRollback:
-            // warn about the system clock; block time-bound features
         default:
             // treat as invalid; offer to re-import a license file
         }
@@ -146,13 +145,9 @@ func authorize(trustedPublicKey string, seatsInUse int64) error {
 
 ### Issuer vs. client boundary
 
-- **Issuer side** (`internal/issuer` + `cmd/license-tool`): holds the private
-  key, runs `keygen`/`issue`/`revoke-list`/`migrate`. Runs only on trusted issuer
-  machines. The private key is written mode `0600` and never overwritten without
-  `-force`.
-- **Client side** (`pkg/license`): embeds public keys only, verifies and gates.
-  Cannot import `internal/issuer` (enforced by Go's `internal/` mechanism), so
-  private-key logic never links into a client binary.
+- Run `keygen`, `issue`, `batch`, `renew`, `revoke-list` and `migrate` on a trusted issuer system. `keygen` requests mode `0600` for private keys on Unix and requires `-force` to replace existing keys. Restrict access with ACLs on Windows.
+- Deploy only trusted public keys and policy to clients. External applications use `pkg/license`. The CLI can run `verify`, `inspect` and `migrate-check` without a signing key. Only `verify` evaluates a license for access.
+- The example above uses the default signature policy. To require a signed list or persist clock rollback state, configure a `Manager` with [`WithRequiredRevocation`](./docs/enUS/offline-policy.md) or [`WithRollbackStore`](./SECURITY.md#clock--rollback-limits), respectively.
 
 ### What business questions it answers
 
@@ -164,15 +159,15 @@ func authorize(trustedPublicKey string, seatsInUse int64) error {
 | "Are they within seat/usage limits?" | Range-validated `limits`; `CheckLimit` | `LICENSE_LIMIT_EXCEEDED` |
 | "Is this running on a licensed device?" | Device binding (`none`/`single`/`multi`) + fingerprint | `LICENSE_DEVICE_MISMATCH` |
 | "Is this build within the covered version range?" | `version_constraint` with maintenance/covered ceiling (fail-closed) | `LICENSE_VERSION_UNSUPPORTED` |
-| "Has this specific license been revoked?" | Signed offline revocation list | `LICENSE_REVOKED` |
-| "Did someone roll the clock back to dodge expiry?" | Integrity-protected local rollback state (naive rollback only) | `LICENSE_CLOCK_ROLLBACK` |
+| "Has this specific license been revoked?" | Configured signed offline revocation list | `LICENSE_REVOKED` |
+| "Did someone roll the clock back to dodge expiry?" | Optional authenticated local rollback state (naive rollback only) | `LICENSE_CLOCK_ROLLBACK` |
 
 ### Security model (summary)
 
 - **ML-DSA-65 signing by default.** Ed25519 v2 requires an explicit compatibility policy. PKCS#1v1.5, MD5, SHA-1, ECB and home-grown crypto are forbidden.
 - Signature covers the **complete canonical payload** (deterministic sorted-key JSON): it provides **origin authentication and integrity, not confidentiality** — payloads are readable.
 - Constant-time comparison (`subtle.ConstantTimeCompare`) for sensitive comparisons.
-- Private key **never** appears in client code, binaries, git, logs, or test fixtures; the CLI uses `internal/issuer` and `internal/suite` to sign.
+- Keep production signing keys out of clients, source control, logs, images and test fixtures.
 - `limits` range validation, unknown enums rejected, license-file size cap, atomic writes.
 - **`license_type` time semantics enforced**: `trial`/`subscription` require `expires_at`; `lifetime` must not carry one and never expires.
 - Validation results are **read-only**; the verifier is **fail-closed** and returns a stable error on every supported entry point instead of panicking (continuously fuzz/race verified in CI).
@@ -191,17 +186,8 @@ and OpenSSL to verify fixed vectors and fresh CLI output. The Go CLI also
 verifies v3 files signed by OpenSSL. The Go client and issuer need neither
 test tool at runtime.
 
-- **Coverage:** `go test ./cmd/... ./internal/... ./pkg/... -covermode=atomic` reports the total statement
-  coverage published from a single machine-readable source of truth
-  ([`.github/go-test-report.json`](./.github/go-test-report.json)); the CI gate
-  requires at least 93% overall and 88% per package. The exact percentage and per-package
-  breakdown are generated into [`docs/enUS/quality.md`](./docs/enUS/quality.md)
-  by `ci-recipes grantseal generate-quality-docs` (do not hand-edit), and the Coverage
-  badge above is generated by CI from the same run.
-- **Performance.** For Ed25519 v2 in seven paired runs on Apple M5 with Go 1.27.4,
-  `BenchmarkValidateMemory` went from 306 to 234 allocations and from 23,634
-  to 17,953 bytes per operation (medians). See the
-  [performance report](./docs/enUS/performance.md) for commands and timings.
+- **Coverage** — CI requires 93% overall and 88% per package. The [coverage report](./docs/enUS/quality.md) derives from the [committed snapshot](./.github/go-test-report.json). Check the candidate's CI run for its own results.
+- **Performance** — On Apple M5 with Go 1.27.5, the median of five in-memory validation p50s was 113.08 µs for ML-DSA-65 and 44.79 µs for Ed25519. See the [measurements and commands](./docs/enUS/performance.md).
 
 Verification has distinct cost/side-effect profiles depending on the path:
 
@@ -215,8 +201,7 @@ Verification has distinct cost/side-effect profiles depending on the path:
 
 ### Install
 
-`license-tool` is the **issuer-side** CLI (it holds private-key logic and is only
-for authorized issuers). Build the v2 candidate from this checkout with
+`license-tool` supports both issuance and public-key verification. Build the v2 candidate from this checkout with
 `go build -o ./license-tool ./cmd/license-tool`. The following distribution
 channels install published versions. Check `license-tool version` before choosing defaults.
 
@@ -244,51 +229,9 @@ safety notes) see [`docs/enUS/README.md`](./docs/enUS/README.md#install--docker)
 
 ### Verify a release (supply chain)
 
-The release workflow verifies the archives and images, signs the artifacts
-and publishes build provenance. Tag-driven runs promote a draft after
-verification. For a release created in the GitHub UI, wait for the
-[Release workflow](https://github.com/soulteary/grantseal/actions/workflows/release.yml)
-to succeed before downloading assets. Check the signatures and checksums below.
-
-```bash
-# 0. Download the release assets you want to verify (archive, checksums,
-#    the cosign signature/certificate for each, and the SBOM) from the
-#    releases page: https://github.com/soulteary/grantseal/releases
-
-# 1. Verify checksums.txt was signed by this repo's GitHub Actions (keyless).
-cosign verify-blob \
-  --certificate checksums.txt.pem \
-  --signature   checksums.txt.sig \
-  --certificate-identity-regexp '^https://github.com/soulteary/grantseal/\.github/workflows/release\.yml@refs/tags/v.*$' \
-  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-  checksums.txt
-
-# 2. Verify your archive's SHA-256 is listed in the (now-trusted) checksums.txt.
-sha256sum -c --ignore-missing checksums.txt
-
-# (Alternatively verify the archive's own cosign signature directly.)
-cosign verify-blob \
-  --certificate grantseal_<version>_<os>_<arch>.tar.gz.pem \
-  --signature   grantseal_<version>_<os>_<arch>.tar.gz.sig \
-  --certificate-identity-regexp '^https://github.com/soulteary/grantseal/\.github/workflows/release\.yml@refs/tags/v.*$' \
-  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-  grantseal_<version>_<os>_<arch>.tar.gz
-
-# 3. Verify the container image signature (keyless).
-cosign verify \
-  --certificate-identity-regexp '^https://github.com/soulteary/grantseal/\.github/workflows/release\.yml@refs/tags/v.*$' \
-  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-  soulteary/grantseal:<version>
-
-# 4. Verify build provenance (SLSA attestation) for the archive and image.
-gh attestation verify grantseal_<version>_<os>_<arch>.tar.gz --repo soulteary/grantseal
-gh attestation verify oci://soulteary/grantseal:<version> --repo soulteary/grantseal
-
-# 5. Inspect the CycloneDX SBOM published alongside the release.
-#    grantseal_<version>_<os>_<arch>.tar.gz.sbom.cdx.json  (download from the release)
-jq '.metadata.component.name, (.components // [] | length)' \
-  grantseal_<version>_<os>_<arch>.tar.gz.sbom.cdx.json
-```
+Wait for the [Release workflow](https://github.com/soulteary/grantseal/actions/workflows/release.yml) to finish.
+[Verify the selected archive and image](./docs/enUS/README.md#verify-a-release)
+against the intended tag before installing. The guide uses a published release as an example.
 
 ### Documentation
 
@@ -344,25 +287,26 @@ jq '.metadata.component.name, (.components // [] | length)' \
 - 依赖系统时钟对抗 root/admin 级攻击者。回拨检测只能捕获朴素的时间回拨，无法防住
   特权攻击者。
 
-### 证据而非口号
+### 如何核验
 
 | 主张 | 你如何验证 |
 | ---- | ---------- |
 | 零第三方依赖 | `go.mod` 无外部模块 `require`；用 `go build ./...` 构建即可确认。 |
 | 显式算法策略 | `pkg/license/signature_policy.go` 限制允许的算法。混合签名必须同时通过两项验证。 |
-| 私钥绝不链接进客户端 | 客户端只 import `pkg/license`；签发逻辑由 `internal/issuer` 和 `internal/suite` 实现。CI 扫描最终发布归档中的密钥材料并强制归档白名单。 |
-| 签名覆盖整个 payload | 确定性规范化 JSON 被逐字签名；任何改动都会得到 `LICENSE_SIGNATURE_INVALID`。见[架构文档](./docs/zhCN/architecture.md)。 |
-| fail-closed 错误上报 | 每个受支持入口对非法输入返回稳定的 `LICENSE_*` 错误码而非 panic（CI 持续以 fuzz/race 验证）。 |
-| golden 信封向量不含私钥 | 测试向量仅嵌入公钥、规范化 payload 与签名。见[架构文档](./docs/zhCN/architecture.md#信封格式)。 |
+| 公钥验证 | `pkg/license` 使用公钥验签。发布流程按白名单检查归档内容。生产签名私钥应保存在可信签发环境。 |
+| 签名覆盖范围 | 两种协议都对规范化载荷签名，按用途分隔签名域。文件格式错误或套件不符合策略时，验证器可以在验签前拒绝文件。见[架构文档](./docs/zhCN/architecture.md)。 |
+| 错误处理 | 先检查错误，再决定是否放行。用 `license.CodeOf(err)` 提取已知 SDK 错误码，遇到未知错误也应拒绝访问。 |
+| 可复现的测试向量 | [v2 测试向量](./pkg/license/testdata/vectors/v2/README.md)包含公开测试种子。严禁在生产环境使用测试密钥。 |
 
 ### 组件
 
 | 包 / 命令 | 职责 |
 | --------- | ---- |
-| `pkg/license` | **客户端**验证（公钥、签名校验、校验编排、fail-closed），**绝不含私钥**。 |
+| `pkg/license` | 客户端 SDK，负责公钥验签、业务授权校验及可选的撤销和时钟回拨检查。 |
 | `pkg/fingerprint` | 跨平台设备指纹（Linux/macOS/Windows + 回退）。 |
 | `internal/issuer` | **签发端**私钥逻辑（keygen、签名、签发、撤销列表），通过 Go `internal/` 隔离。 |
-| `cmd/license-tool` | 签发端 CLI：`keygen`、`public-key`、`lint`、`request`、`issue`、`batch`、`renew`、`diff`、`verify`、`inspect`、`fingerprint`、`revoke-list`、`algorithms`、`migrate`、`migrate-check`、`version`。 |
+| `cmd/license-tool` | 签发与验证 CLI：`keygen`、`public-key`、`lint`、`request`、`issue`、`batch`、`renew`、`diff`、`verify`、`inspect`、`fingerprint`、`revoke-list`、`algorithms`、`migrate`、`migrate-check`、`version`。 |
+| `cmd/grantseal-bench` | 从源码构建的本地基准测试工具，见[性能报告](./docs/zhCN/performance.md)。 |
 | `examples/` | 客户端集成与批量签发配置示例，见 [`examples/README.md`](./examples/README.md)。 |
 
 ### 快速开始
@@ -407,8 +351,6 @@ func authorize(trustedPublicKey string, seatsInUse int64) error {
             // 引导用户续期，并展示到期日
         case license.CodeDeviceMismatch:
             // 展示设备申请码，请用户重新绑定
-        case license.CodeClockRollback:
-            // 提示系统时钟异常，禁用与时间相关的功能
         default:
             // 判为无效；引导重新导入许可文件
         }
@@ -436,11 +378,9 @@ func authorize(trustedPublicKey string, seatsInUse int64) error {
 
 ### 签发端与客户端边界
 
-- **签发端**（`internal/issuer` + `cmd/license-tool`）：持有私钥，运行
-  `keygen`/`issue`/`revoke-list`/`migrate`，仅在受信任的签发机器上运行。私钥以 `0600` 权限
-  写入，且不加 `-force` 不会覆盖。
-- **客户端**（`pkg/license`）：只内置公钥，负责验证与门禁。借助 Go 的 `internal/`
-  机制，客户端无法 import `internal/issuer`，私钥逻辑绝不链接进客户端二进制。
+- 在可信签发环境运行 `keygen`、`issue`、`batch`、`renew`、`revoke-list` 和 `migrate`。`keygen` 在 Unix 上以 `0600` 模式创建私钥，覆盖已有密钥需要 `-force`。在 Windows 上应通过 ACL 限制访问。
+- 客户端只需部署可信公钥和策略。外部应用通过 `pkg/license` 验证。CLI 的 `verify`、`inspect` 和 `migrate-check` 均无须签名私钥，其中只有 `verify` 用于判断当前授权是否可用。
+- 上例采用默认签名策略。若要强制使用签名撤销列表或持久化时钟回拨状态，请为 `Manager` 分别配置 [`WithRequiredRevocation`](./docs/zhCN/offline-policy.md) 或 [`WithRollbackStore`](./SECURITY.md#clock--rollback-limits)。
 
 ### 它能回答哪些业务问题
 
@@ -452,8 +392,8 @@ func authorize(trustedPublicKey string, seatsInUse int64) error {
 | “是否在席位/用量额度内？” | 带范围校验的 `limits`；`CheckLimit` | `LICENSE_LIMIT_EXCEEDED` |
 | “是否运行在被授权的设备上？” | 设备绑定（`none`/`single`/`multi`）+ 指纹 | `LICENSE_DEVICE_MISMATCH` |
 | “这个构建是否在覆盖的版本范围内？” | 带维护/覆盖上限的 `version_constraint`（fail-closed） | `LICENSE_VERSION_UNSUPPORTED` |
-| “这份具体授权是否已被撤销？” | 签名的离线撤销列表 | `LICENSE_REVOKED` |
-| “有人把时钟回拨以规避到期吗？” | 完整性保护的本地回拨状态（仅朴素回拨） | `LICENSE_CLOCK_ROLLBACK` |
+| “这份具体授权是否已被撤销？” | 已配置的签名离线撤销列表 | `LICENSE_REVOKED` |
+| “有人把时钟回拨以规避到期吗？” | 可选的、带完整性保护的本地回拨状态（仅朴素回拨） | `LICENSE_CLOCK_ROLLBACK` |
 
 ### 安全模型（摘要）
 
@@ -461,8 +401,7 @@ func authorize(trustedPublicKey string, seatsInUse int64) error {
 - 签名覆盖**完整规范化 payload**（键排序的确定性 JSON）：提供**来源认证与完整性，
   而非保密性**——payload 可被读取。
 - 敏感比较使用常量时间比较（`subtle.ConstantTimeCompare`）。
-- 私钥**绝不**出现在客户端代码、二进制、git、日志或测试固定数据中；CLI 通过
-  `internal/issuer` 与 `internal/suite` 完成签发。
+- 生产签名私钥不得进入客户端、源码仓库、日志、镜像或测试数据。
 - `limits` 范围校验、拒绝未知枚举、许可文件大小上限、原子写入。
 - **强制 `license_type` 时间语义**：`trial`/`subscription` 必须带 `expires_at`；
   `lifetime` 不得带且永不过期。
@@ -479,13 +418,8 @@ v3 测试覆盖各套件下授权与撤销列表的验证策略。macOS 上的[�
 使用 Python 和 OpenSSL 验证固定样本及 CLI 现场签发的文件，Go CLI 也会验证 OpenSSL 签发的 v3 文件。
 签发端和客户端在运行时均无须安装这两个测试工具。
 
-- **覆盖率：** `go test ./cmd/... ./internal/... ./pkg/... -covermode=atomic` 的总语句覆盖率来自唯一机器可读事实来源
-  （[`.github/go-test-report.json`](./.github/go-test-report.json)），CI 要求总覆盖率至少 93%，
-  各包至少 88%。具体百分比与分包细节由 `ci-recipes grantseal generate-quality-docs`
-  生成到 [`docs/zhCN/quality.md`](./docs/zhCN/quality.md)（请勿手工编辑），顶部
-  Coverage 徽章由 CI 基于同一次运行生成。
-- **性能。** 使用 Ed25519 v2 在 Apple M5、Go 1.27.4 上交替运行七轮，完整内存校验每次分配对象数的中位数
-  从 306 降至 234，分配字节数从 23,634 降至 17,953。详见[性能报告](./docs/zhCN/performance.md)。
+- **覆盖率** — CI 要求总覆盖率至少 93%，各包至少 88%。[覆盖率报告](./docs/zhCN/quality.md)根据[仓库内的快照](./.github/go-test-report.json)生成。候选提交的实测值以对应的 CI 运行为准。
+- **性能** — 在 Apple M5、Go 1.27.5 上，五轮内存验证的 p50 中位数为 ML-DSA-65 113.08 µs、Ed25519 44.79 µs。详见[实测数据和复现命令](./docs/zhCN/performance.md)。
 
 验证在不同路径上有各异的开销与副作用：
 
@@ -498,7 +432,7 @@ v3 测试覆盖各套件下授权与撤销列表的验证策略。macOS 上的[�
 
 ### 安装
 
-`license-tool` 是**签发端** CLI，包含私钥操作。构建 v2 候选版本请在本分支运行
+`license-tool` 同时支持签发与公钥验证。构建 v2 候选版本请在本分支运行
 `go build -o ./license-tool ./cmd/license-tool`。以下渠道提供已发布版本，使用前请运行
 `license-tool version` 确认版本对应的默认策略。
 
@@ -525,39 +459,8 @@ docker pull soulteary/grantseal:latest
 
 ### 校验发布产物（供应链）
 
-发布流程会校验归档和镜像，对产物签名并生成构建证明。推送标签时，流程在校验通过后
-发布草稿。从 GitHub 网页创建版本时，请等待 [Release 工作流](https://github.com/soulteary/grantseal/actions/workflows/release.yml)
-成功后再下载产物，按下列步骤验证签名和校验和。
-
-```bash
-# 0. 从发布页下载要校验的产物（归档、checksums、各自的 cosign 签名/证书、SBOM）：
-#    https://github.com/soulteary/grantseal/releases
-
-# 1. 校验 checksums.txt 由本仓库的 GitHub Actions 无密钥（keyless）签名。
-cosign verify-blob \
-  --certificate checksums.txt.pem \
-  --signature   checksums.txt.sig \
-  --certificate-identity-regexp '^https://github.com/soulteary/grantseal/\.github/workflows/release\.yml@refs/tags/v.*$' \
-  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-  checksums.txt
-
-# 2. 校验归档的 SHA-256 出现在（已可信的）checksums.txt 中。
-sha256sum -c --ignore-missing checksums.txt
-
-# 3. 校验容器镜像签名（keyless）。
-cosign verify \
-  --certificate-identity-regexp '^https://github.com/soulteary/grantseal/\.github/workflows/release\.yml@refs/tags/v.*$' \
-  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-  soulteary/grantseal:<version>
-
-# 4. 校验归档与镜像的构建 provenance（SLSA 证明）。
-gh attestation verify grantseal_<version>_<os>_<arch>.tar.gz --repo soulteary/grantseal
-gh attestation verify oci://soulteary/grantseal:<version> --repo soulteary/grantseal
-
-# 5. 查看随发布一同发布的 CycloneDX SBOM。
-jq '.metadata.component.name, (.components // [] | length)' \
-  grantseal_<version>_<os>_<arch>.tar.gz.sbom.cdx.json
-```
+请等待 [Release 工作流](https://github.com/soulteary/grantseal/actions/workflows/release.yml)完成，
+安装前按选定标签[校验归档和镜像](./docs/zhCN/README.md#校验发布产物)。指南使用已发布的版本演示。
 
 ### 文档导航
 
