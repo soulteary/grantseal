@@ -34,7 +34,7 @@ func cmdCheckMigration(args []string, stdout, stderr io.Writer) error {
 	if fs.NArg() != 0 || *oldPath == "" || *newPath == "" || strings.TrimSpace(ctx.ProductID) == "" {
 		return fail(usageErrorf("migrate-check: expected -old, -new and -product"))
 	}
-	rp, err := pins.policy(*rev, true)
+	rp, err := pins.policy(*rev)
 	if err != nil {
 		return fail(err)
 	}
@@ -57,7 +57,14 @@ func cmdCheckMigration(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return fail(err)
 	}
-	ctx.Revocation, err = loadVerifyRevocation(ring, *revRing, *rev, policy, rp)
+	if pins.statePath != "" {
+		lock, err := pins.lock()
+		if err != nil {
+			return fail(err)
+		}
+		defer func() { _ = lock.Close() }()
+	}
+	ctx.Revocation, err = pins.load(ring, *revRing, *rev, policy, rp)
 	if err != nil {
 		return fail(err)
 	}

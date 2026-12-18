@@ -9,13 +9,31 @@ import (
 )
 
 type listRequirement struct {
-	id  string
-	min uint64
+	id        string
+	min       uint64
+	statePath string
+	initState bool
+	readOnly  bool
 }
 
-// Both flags are client settings. A duplicate cannot replace a stronger floor.
+// These flags are client settings. Reject repeated or conflicting selections.
 func listFlags(fs *flag.FlagSet) *listRequirement {
-	var r listRequirement
+	r := listRequirement{readOnly: fs.Name() == "migrate-check"}
+	stateFlag := func(initialize bool) func(string) error {
+		return func(path string) error {
+			if r.statePath != "" || strings.TrimSpace(path) == "" {
+				return usageErrorf("choose one non-empty revocation state path")
+			}
+			r.statePath, r.initState = path, initialize
+			return nil
+		}
+	}
+	if r.readOnly {
+		fs.Func("revocation-state", "compare with a saved signed list without modifying it", stateFlag(false))
+	} else {
+		fs.Func("init-revocation-state", "create a new replay checkpoint from the verified list (once)", stateFlag(true))
+		fs.Func("revocation-state", "require and advance an existing signed list checkpoint", stateFlag(false))
+	}
 	fs.Func("revocation-list-id", "expected signed list ID (pair with -min-revocation-sequence)", func(s string) error {
 		if r.id != "" || s == "" || strings.TrimSpace(s) != s {
 			return usageErrorf("expected one non-empty list ID without surrounding whitespace")
@@ -34,9 +52,9 @@ func listFlags(fs *flag.FlagSet) *listRequirement {
 	return &r
 }
 
-func (r listRequirement) policy(path string, required bool) (license.RevocationPolicy, error) {
+func (r listRequirement) policy(path string) (license.RevocationPolicy, error) {
 	p := license.RevocationPolicy{RequireFresh: true}
-	if !required && r.id == "" && r.min == 0 {
+	if !r.readOnly && r.statePath == "" && r.id == "" && r.min == 0 {
 		return p, nil
 	}
 	if path == "" || r.id == "" || r.min == 0 {

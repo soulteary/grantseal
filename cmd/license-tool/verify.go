@@ -49,7 +49,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 	if *clockSkew < 0 {
 		return commandError(stdout, *asJSON, usageErrorf("verify: negative -clock-skew"))
 	}
-	rp, err := pins.policy(*revPath, false)
+	rp, err := pins.policy(*revPath)
 	if err != nil {
 		return commandError(stdout, *asJSON, err)
 	}
@@ -90,8 +90,15 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 		ProductVersion:    *version,
 		DeviceFingerprint: *device,
 	}
+	if pins.statePath != "" {
+		lock, err := pins.lock()
+		if err != nil {
+			return commandError(stdout, *asJSON, err)
+		}
+		defer func() { _ = lock.Close() }()
+	}
 	if *revPath != "" {
-		revocation, err := loadVerifyRevocation(ring, *revKeyringPath, *revPath, policy, rp)
+		revocation, err := pins.load(ring, *revKeyringPath, *revPath, policy, rp)
 		if err != nil {
 			return commandError(stdout, *asJSON, err)
 		}
@@ -111,22 +118,6 @@ func cmdVerify(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("%s", license.CodeOf(verr))
 	}
 	return nil
-}
-
-func loadVerifyRevocation(ring *license.KeyRing, keyringPath, path string, policy license.SignaturePolicy, rp license.RevocationPolicy) (license.RevocationProvider, error) {
-	revRing, err := verifyRevocationKeyRing(ring, keyringPath)
-	if err != nil {
-		return nil, err
-	}
-	data, err := readFileBounded(path, "revocation", license.MaxRevocationFileSize)
-	if err != nil {
-		return nil, fmt.Errorf("verify: %w", err)
-	}
-	provider, err := license.LoadRevocationListWithSignaturePolicy(revRing, data, timeNow(), rp, policy)
-	if err != nil {
-		return nil, fmt.Errorf("verify: load revocation: %w", err)
-	}
-	return provider, nil
 }
 
 // printResult renders the validation result to w as a single checkable write so

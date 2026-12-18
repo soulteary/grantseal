@@ -40,10 +40,13 @@ func TestOfflineMigrationDrill(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := writeKeyring(t, t.TempDir(), map[string]any{"key_id": "r1", "public_key": pubB64(t, pub1)})
+	overlap := writeKeyring(t, t.TempDir(),
+		map[string]any{"key_id": "r1", "public_key": pubB64(t, pub1)},
+		map[string]any{"key_id": "r2", "public_key": pubB64(t, pub2)})
 	rotated := writeKeyring(t, t.TempDir(),
 		map[string]any{"key_id": "r1", "public_key": pubB64(t, pub1), "revoked": true},
 		map[string]any{"key_id": "r2", "public_key": pubB64(t, pub2)})
-	preserve(m.out, pub, first, rotated, policy)
+	preserve(m.out, pub, first, overlap, rotated, policy)
 
 	type publication struct {
 		path, keyID string
@@ -64,7 +67,7 @@ func TestOfflineMigrationDrill(t *testing.T) {
 
 	// The sequence floor comes from trusted deployment settings. Advance it
 	// after accepting an update, even if an older list has not yet expired.
-	check := func(cmd, file, ring string, list publication, floor int, want string) {
+	check := func(cmd, file, ring string, list publication, floor int, want string, state ...string) {
 		t.Helper()
 		args := []string{
 			cmd, "-json", "-product", m.order.ProductID, "-version", "1.4.0",
@@ -82,7 +85,7 @@ func TestOfflineMigrationDrill(t *testing.T) {
 		if want == "LICENSE_OK" {
 			exit = exitOK
 		}
-		result := runJSON(t, exit, args...)
+		result := runJSON(t, exit, append(args, state...)...)
 		if result["code"] != want {
 			t.Fatalf("%s: expected %s, got %v", cmd, want, result)
 		}
@@ -116,4 +119,19 @@ func TestOfflineMigrationDrill(t *testing.T) {
 		check(cmd, m.out, rotated, revoked, 5, "LICENSE_REVOKED")
 		check(cmd, m.out, rotated, replacement, 6, "LICENSE_REVOCATION_STALE")
 	}
+
+	if !supportsCheckpoints() {
+		return
+	}
+	// Rotate the list signer before retiring the previous public key.
+	// The old checkpoint is authenticated again under the active policy.
+	saved := filepath.Join(m.dir, "orders.state")
+	check("verify", m.out, first, current, 4, "LICENSE_OK", "-init-revocation-state", saved)
+	for _, cmd := range []string{"migrate-check", "verify"} {
+		check(cmd, m.out, rotated, replacement, 4, "LICENSE_REVOCATION_STATE_INTEGRITY_FAILURE", "-revocation-state", saved)
+		check(cmd, m.out, overlap, replacement, 5, "LICENSE_OK", "-revocation-state", saved)
+	}
+	check("verify", m.out, rotated, replacement, 5, "LICENSE_OK", "-revocation-state", saved)
+	check("verify", m.out, rotated, revoked, 5, "LICENSE_REVOKED", "-revocation-state", saved)
+	check("verify", m.out, rotated, replacement, 5, "LICENSE_REVOCATION_STALE", "-revocation-state", saved)
 }
