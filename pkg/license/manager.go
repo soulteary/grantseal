@@ -96,11 +96,12 @@ func WithUnscopedProductValidation() Option {
 // WithClockSkew option still takes precedence over the environment value.
 const clockSkewEnvVar = "GRANTSEAL_CLOCK_SKEW"
 
-// NewManager builds a Manager verifying against `ring`.
+// NewManager requires post-quantum licenses and signed lists by default.
+// To accept legacy signatures, explicitly supply WithSignaturePolicy.
 func NewManager(ring *KeyRing, opts ...Option) *Manager {
 	m := &Manager{
 		verifier: NewVerifier(ring),
-		policy:   SignaturePolicy{Mode: LegacyOnly},
+		policy:   SignaturePolicy{Mode: DefaultPolicyMode},
 		clock:    SystemClock{},
 		skew:     clockSkewDefault(),
 	}

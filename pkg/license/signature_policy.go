@@ -76,6 +76,14 @@ const (
 	RequireHybrid      PolicyMode = "require-hybrid"
 )
 
+// The v2 module defaults to ML-DSA-65 for issuance and requires a v3
+// post-quantum suite for verification. An unavailable algorithm is an error.
+// These defaults do not give an empty SignaturePolicy any meaning.
+const (
+	DefaultAlgorithm  Algorithm  = AlgorithmMLDSA65
+	DefaultPolicyMode PolicyMode = RequirePostQuantum
+)
+
 // SignaturePolicy is an intersection of restrictions. Omitted allowlist means
 // all suites in Mode, but an explicit empty list permits none. RetireAt is an
 // exclusive cutoff on trusted verification time, not on a document's timestamp.

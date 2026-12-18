@@ -201,7 +201,7 @@ func TestRevocationList(t *testing.T) {
 	}
 	revData, _ := json.Marshal(revEnv)
 	ring := ringWith(t, "k1", pub)
-	rp, err := license.LoadRevocationList(ring, revData, time.Now().UTC())
+	rp, err := loadLegacyList(ring, revData, time.Now().UTC())
 	if err != nil {
 		t.Fatalf("load revocation: %v", err)
 	}

@@ -147,7 +147,7 @@ func assertVector(t *testing.T, v *vectorFile) {
 	if err != nil {
 		t.Fatalf("bad validation.now: %v", err)
 	}
-	mgr := license.NewManager(ring,
+	mgr := legacyManager(ring,
 		license.WithClock(license.FixedClock{T: now}),
 		license.WithClockSkew(time.Duration(v.Validation.ClockSkewSeconds)*time.Second),
 	)

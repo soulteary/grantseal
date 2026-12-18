@@ -88,17 +88,17 @@ func TestRevocationListPinStillChecksReplayAndExpiry(t *testing.T) {
 		{6, "b", nil},
 	} {
 		data := revV2(t, signer, tc.sequence, now, now.Add(time.Hour), tc.id)
-		rp, err := license.LoadRevocationListWithPolicy(ring, data, now, pol)
+		rp, err := loadLegacyListWithPolicy(ring, data, now, pol)
 		if !errors.Is(err, tc.err) || (rp != nil) != (tc.err == nil) {
 			t.Fatalf("sequence=%d id=%q: got %v, want %v", tc.sequence, tc.id, err, tc.err)
 		}
 	}
 	expired := revV2(t, signer, 7, now.Add(-2*time.Hour), now.Add(-time.Hour), "a")
-	if _, err := license.LoadRevocationListWithPolicy(ring, expired, now, pol); !errors.Is(err, license.ErrRevocationExpired) {
+	if _, err := loadLegacyListWithPolicy(ring, expired, now, pol); !errors.Is(err, license.ErrRevocationExpired) {
 		t.Fatalf("expiry check failed: %v", err)
 	}
 	relaxed := pol.WithoutFreshness().WithList("another-list", 4)
-	if _, err := license.LoadRevocationListWithPolicy(ring, expired, now, relaxed); !errors.Is(err, license.ErrRevocationListMismatch) {
+	if _, err := loadLegacyListWithPolicy(ring, expired, now, relaxed); !errors.Is(err, license.ErrRevocationListMismatch) {
 		t.Fatalf("relaxing freshness lost the list pin: %v", err)
 	}
 }
@@ -120,9 +120,9 @@ func TestPinnedListWindowPrecedesReplayState(t *testing.T) {
 		{start.Add(-time.Nanosecond), license.ErrRevocationFromFuture},
 		{end, license.ErrRevocationExpired},
 	} {
-		_, err := license.LoadRevocationListWithPolicy(ring, raw, tc.at, base)
+		_, err := loadLegacyListWithPolicy(ring, raw, tc.at, base)
 		requirePQ(t, err) // Preserve opt-in behavior for unpinned clients.
-		if _, err := license.LoadRevocationListWithPolicy(ring, raw, tc.at, pinned); !errors.Is(err, tc.want) {
+		if _, err := loadLegacyListWithPolicy(ring, raw, tc.at, pinned); !errors.Is(err, tc.want) {
 			t.Fatalf("expected %v, got %v", tc.want, err)
 		}
 		if mark, err := store.LoadRevocationState("list-test"); err != nil || mark != nil {
@@ -130,7 +130,7 @@ func TestPinnedListWindowPrecedesReplayState(t *testing.T) {
 		}
 	}
 	for _, at := range []time.Time{start, end.Add(-time.Nanosecond)} {
-		_, err := license.LoadRevocationListWithPolicy(ring, raw, at, pinned)
+		_, err := loadLegacyListWithPolicy(ring, raw, at, pinned)
 		requirePQ(t, err)
 	}
 }
@@ -147,7 +147,7 @@ func TestRevocationListPinRejectsLegacyProviders(t *testing.T) {
 		t.Fatal(err)
 	}
 	pol := license.RevocationPolicy{}.AllowLegacyV1Revocation()
-	legacy, err := license.LoadRevocationListWithPolicy(ring, data, time.Now(), pol)
+	legacy, err := loadLegacyListWithPolicy(ring, data, time.Now(), pol)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestRevocationListPinRejectsLegacyProviders(t *testing.T) {
 		}
 	}
 	pinned := pol.WithList("list-test", 1)
-	if rp, err := license.LoadRevocationListWithPolicy(ring, data, time.Now(), pinned); rp != nil || !errors.Is(err, license.ErrUnsupportedSchema) {
+	if rp, err := loadLegacyListWithPolicy(ring, data, time.Now(), pinned); rp != nil || !errors.Is(err, license.ErrUnsupportedSchema) {
 		t.Fatalf("v1 bypassed the pin: %v", err)
 	}
 }

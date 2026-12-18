@@ -18,7 +18,7 @@ import (
 
 func main() {
 	licPath := flag.String("license", "customer.lic", "path to the license file")
-	pubKeyB64 := flag.String("pubkey", "", "Base64URL public key (or set PUBKEY env)")
+	pubKeyB64 := flag.String("pubkey", "", "typed v3 public key (or set PUBKEY env)")
 	keyID := flag.String("key-id", "k1", "key_id matching the public key")
 	product := flag.String("product", "acme-app", "this product's id")
 	version := flag.String("version", "1.4.0", "this build's version")
@@ -31,13 +31,13 @@ func main() {
 		pub = os.Getenv("PUBKEY")
 	}
 	if pub == "" {
-		fmt.Fprintln(os.Stderr, "provide -pubkey or PUBKEY env (Base64URL public key)")
+		fmt.Fprintln(os.Stderr, "provide -pubkey or PUBKEY env (typed v3 public key)")
 		os.Exit(2)
 	}
 
 	// 1. Build a key ring with the embedded public key(s).
 	ring := license.NewKeyRing()
-	if err := ring.AddPublicKeyBase64(*keyID, pub); err != nil {
+	if err := ring.AddEncodedKey(license.KeyEntry{KeyID: *keyID, Enabled: true}, pub); err != nil {
 		fmt.Fprintln(os.Stderr, "bad public key:", err)
 		os.Exit(2)
 	}

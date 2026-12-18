@@ -27,7 +27,11 @@ func TestVerifyFile(t *testing.T) {
 		DeviceFingerprint: devFPA,
 		EditionFeatures:   map[license.Edition][]string{req.Edition: {"motion"}},
 	}
-	res, err := license.VerifyFile(path, cfg)
+	if got, err := license.VerifyFile(path, cfg); got.Valid() || license.CodeOf(err) != license.CodeSignaturePolicy {
+		t.Fatalf("default accepted historical file or returned wrong status: %v", err)
+	}
+	legacy := license.SignaturePolicy{Mode: license.LegacyOnly}
+	res, err := license.VerifyFileWithPolicy(path, cfg, legacy)
 	if err != nil || !res.Valid() || res.LicenseID() != req.LicenseID || !slices.Equal(res.Features(), []string{"export", "motion"}) {
 		t.Fatalf("VerifyFile: code=%v id=%q features=%v err=%v", res.Code(), res.LicenseID(), res.Features(), err)
 	}
@@ -52,7 +56,7 @@ func TestVerifyFile(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			bad := cfg
 			tc.edit(&bad)
-			res, err := license.VerifyFile(path, bad)
+			res, err := license.VerifyFileWithPolicy(path, bad, legacy)
 			if license.CodeOf(err) != tc.want || res.Code() != tc.want || res.Valid() || len(res.Features()) != 0 {
 				t.Fatalf("want %v, got code=%v features=%v err=%v", tc.want, res.Code(), res.Features(), err)
 			}
@@ -96,7 +100,7 @@ func TestWithEditionFeatures(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			mgr := license.NewManager(ring, tc.opts...)
+			mgr := legacyManager(ring, tc.opts...)
 			res, err := mgr.Validate(data, ctx)
 			if err != nil || !slices.Equal(res.Features(), tc.want) {
 				t.Fatalf("want %v, got %v, err=%v", tc.want, res.Features(), err)

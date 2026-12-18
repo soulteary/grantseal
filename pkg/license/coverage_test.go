@@ -297,7 +297,7 @@ func TestLoadRevocationListWrongKeyID(t *testing.T) {
 	// The ring only knows a different key id; lookup must fail as unknown.
 	ring := ringWith(t, "k2", pub)
 	data, _ := json.Marshal(env)
-	if _, err := license.LoadRevocationList(ring, data, time.Now().UTC()); license.CodeOf(err) != license.CodeKeyUnknown {
+	if _, err := loadLegacyList(ring, data, time.Now().UTC()); license.CodeOf(err) != license.CodeKeyUnknown {
 		t.Fatalf("unknown revocation key: want CodeKeyUnknown, got %s", license.CodeOf(err))
 	}
 }
@@ -313,7 +313,7 @@ func TestLoadRevocationListBadSignature(t *testing.T) {
 	env.Signature = base64.URLEncoding.EncodeToString(sig)
 	data, _ := json.Marshal(env)
 	ring := ringWith(t, "k1", pub)
-	if _, err := license.LoadRevocationList(ring, data, time.Now().UTC()); license.CodeOf(err) != license.CodeSignatureInvalid {
+	if _, err := loadLegacyList(ring, data, time.Now().UTC()); license.CodeOf(err) != license.CodeSignatureInvalid {
 		t.Fatalf("bad revocation signature: want CodeSignatureInvalid, got %s", license.CodeOf(err))
 	}
 }
@@ -326,7 +326,7 @@ func TestLoadRevocationListDedupesDuplicateIDs(t *testing.T) {
 	}
 	data, _ := json.Marshal(env)
 	ring := ringWith(t, "k1", pub)
-	rp, err := license.LoadRevocationList(ring, data, time.Now().UTC())
+	rp, err := loadLegacyList(ring, data, time.Now().UTC())
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}

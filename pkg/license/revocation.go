@@ -149,8 +149,8 @@ type RevocationPolicy struct {
 	// sequence/digest is persisted and future lists must not regress.
 	StateStore RevocationStateStore
 	// AllowLegacyV1 opts INTO accepting legacy v1 revocation lists (no
-	// sequence/expires_at, no replay resistance). Default false: v1 is rejected
-	// with CodeUnsupportedSchema. Only enable for migration windows. Prefer the
+	// sequence/expires_at, no replay resistance). Requires a policy allowing
+	// Ed25519 via LoadRevocationListWithSignaturePolicy. Prefer the
 	// AllowLegacyV1Revocation constructor helper for a self-documenting call site.
 	AllowLegacyV1 bool
 	// RequireFresh reports whether the v2 issued_at/expires_at freshness window
@@ -225,7 +225,7 @@ func (p RevocationPolicy) requireFresh() bool {
 // legacy v1 revocation lists (no sequence/expires_at, no replay resistance).
 // This is the self-documenting equivalent of setting RevocationPolicy.AllowLegacyV1
 // to true, intended for explicit migration windows. It is fail-closed by
-// default: without this opt-in a v1 list is rejected with CodeUnsupportedSchema.
+// default. It cannot relax the signature policy.
 func (p RevocationPolicy) AllowLegacyV1Revocation() RevocationPolicy {
 	p.AllowLegacyV1 = true
 	return p
@@ -342,23 +342,21 @@ func classifyRevocationTransition(prev, next *RevocationState) (write bool, err 
 	return true, nil
 }
 
-// LoadRevocationList verifies a revocation envelope against the ring and returns
-// a RevocationProvider using the default strict policy: v2 required, v1
-// rejected, no local state store. Signature verification uses the revocation
-// signing domain and canonical-equality checks. For replay resistance or v1
-// opt-in, use LoadRevocationListWithPolicy.
+// LoadRevocationList requires a v3 post-quantum envelope with fresh schema-2
+// claims. To track replay state, use LoadRevocationListWithPolicy. To accept
+// historical signatures, explicitly use LoadRevocationListWithSignaturePolicy.
 func LoadRevocationList(ring *KeyRing, data []byte, now time.Time) (RevocationProvider, error) {
 	return LoadRevocationListWithPolicy(ring, data, now, RevocationPolicy{RequireFresh: true})
 }
 
-// LoadRevocationListWithPolicy verifies a revocation envelope and applies the
-// given policy (list restrictions, freshness, replay, v1 opt-in). On success it returns
+// LoadRevocationListWithPolicy requires a post-quantum v3 envelope and applies
+// the given list restrictions, freshness and replay settings. On success it returns
 // a RevocationProvider whose membership set is the verified list, and (when a
 // StateStore is configured) advances the local high-water mark.
 //
-// Acceptance conditions for a v2 list:
-//   - Ed25519 signature valid over the revocation signing domain + canonical
-//     bytes, key known/enabled/in-window.
+// Acceptance conditions for schema-2 claims:
+//   - A permitted signature authenticates the revocation domain and canonical
+//     bytes with a known, enabled key valid at issuance.
 //   - Carried bytes are exactly canonical (no ambiguity).
 //   - schema_version == RevocationSchemaVersion, key_id matches envelope,
 //     entry count within MaxRevokedIDs.
@@ -377,7 +375,7 @@ func LoadRevocationList(ring *KeyRing, data []byte, now time.Time) (RevocationPr
 // List identity and sequence are checked after signature and structural
 // validation, before freshness checks and any replay state update.
 func LoadRevocationListWithPolicy(ring *KeyRing, data []byte, now time.Time, pol RevocationPolicy) (RevocationProvider, error) {
-	return LoadRevocationListWithSignaturePolicy(ring, data, now, pol, SignaturePolicy{Mode: LegacyOnly})
+	return LoadRevocationListWithSignaturePolicy(ring, data, now, pol, SignaturePolicy{Mode: DefaultPolicyMode})
 }
 
 // LoadRevocationListWithSignaturePolicy authenticates both the suite and

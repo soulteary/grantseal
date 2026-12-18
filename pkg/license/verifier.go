@@ -83,7 +83,7 @@ func (v *Verifier) VerifyDocument(data []byte, now time.Time, policy SignaturePo
 	if v == nil || v.ring == nil {
 		return nil, newError(CodeSignatureInvalid, "verifier not configured", nil)
 	}
-	// The default entry point retains the original v2 parser and cost.
+	// Explicit legacy-only verification retains the original v2 parser and cost.
 	if policy.Mode != LegacyOnly {
 		e, err := parseDocument(data, PurposeLicense)
 		if err != nil {

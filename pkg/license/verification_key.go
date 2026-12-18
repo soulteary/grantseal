@@ -93,9 +93,6 @@ func (r *KeyRing) AddVerificationKey(e KeyEntry, alg Algorithm, raw []byte) erro
 		}
 	}
 	for id, old := range r.pq {
-		if id == e.KeyID {
-			continue
-		}
 		if old.algorithm == AlgorithmHybrid && alg == AlgorithmMLDSA65 && bytes.HasPrefix(old.public.Bytes(), raw) {
 			return keyConflict()
 		}
@@ -104,6 +101,11 @@ func (r *KeyRing) AddVerificationKey(e KeyEntry, alg Algorithm, raw []byte) erro
 		}
 		if alg == AlgorithmHybrid && old.algorithm == AlgorithmHybrid {
 			other := old.public.Bytes()
+			// Changing lifecycle metadata is safe for the identical pair.
+			// Key rotation must replace both components, even for the same ID.
+			if id == e.KeyID && bytes.Equal(raw, other) {
+				continue
+			}
 			n := len(raw) - ed25519.PublicKeySize
 			if bytes.Equal(raw[:n], other[:n]) || bytes.Equal(raw[n:], other[n:]) {
 				return keyConflict()

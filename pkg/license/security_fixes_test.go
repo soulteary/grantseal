@@ -84,7 +84,7 @@ func TestLoadRevocationListEntryCap(t *testing.T) {
 		t.Fatalf("marshal revocation: %v", err)
 	}
 	ring := ringWith(t, "k1", pub)
-	_, err = license.LoadRevocationList(ring, revData, time.Now().UTC())
+	_, err = loadLegacyList(ring, revData, time.Now().UTC())
 	if license.CodeOf(err) != license.CodeFileTooLarge {
 		t.Fatalf("over-cap revoked ids: want CodeFileTooLarge, got %s (err=%v)", license.CodeOf(err), err)
 	}

@@ -160,7 +160,7 @@ func benchRevocationProvider(b *testing.B, s *issuer.Signer, ring *license.KeyRi
 	if err != nil {
 		b.Fatalf("marshal revocation envelope: %v", err)
 	}
-	rp, err := license.LoadRevocationList(ring, data, now)
+	rp, err := loadLegacyList(ring, data, now)
 	if err != nil {
 		b.Fatalf("load revocation list: %v", err)
 	}

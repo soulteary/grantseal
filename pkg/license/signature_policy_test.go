@@ -104,7 +104,7 @@ func TestSignaturePolicyBoundaries(t *testing.T) {
 	if _, err := license.LoadRevocationListWithSignaturePolicy(nil, p.Revocation.Envelope, p.Now, license.RevocationPolicy{}, pol); err == nil {
 		t.Fatal("no list ring")
 	}
-	weak, err := license.LoadRevocationList(trustedRing(t, old), old.Revocation.Envelope, p.Now)
+	weak, err := loadLegacyList(trustedRing(t, old), old.Revocation.Envelope, p.Now)
 	requirePQ(t, err)
 	ctx.Revocation = weak
 	if _, err := m.Validate(p.License.Envelope, ctx); !errors.Is(err, license.ErrSignaturePolicy) {
@@ -184,8 +184,8 @@ func TestV3KeyWindowsAndRotation(t *testing.T) {
 	if err != nil || !result.Valid() {
 		t.Fatalf("VerifyFileWithPolicy: %v", err)
 	}
-	if _, err := license.VerifyFile(path, cfg); err == nil {
-		t.Fatal("legacy API enabled v3")
+	if got, err := license.VerifyFile(path, cfg); err != nil || !got.Valid() {
+		t.Fatalf("default rejected hybrid: %v", err)
 	}
 }
 

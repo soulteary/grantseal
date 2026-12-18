@@ -65,7 +65,7 @@ func TestMigrationAcceptance(t *testing.T) {
 			t.Fatalf("expected %v and empty report, got %v, %+v", want, err, got)
 		}
 	}
-	reject(license.NewManager(ring, pin), old, data, ctx, license.ErrSignaturePolicy)
+	reject(legacyManager(ring, pin), old, data, ctx, license.ErrSignaturePolicy)
 	reject(license.NewManager(ring, policy), old, data, ctx, license.ErrRevocationRequired)
 	reject(license.NewManager(ring, pin, policy, license.WithClock(unavailablePQClock{})), old, data, ctx, license.ErrClockRollback)
 	reject(m, old, data, license.ValidationContext{}, license.ErrProductRequired)

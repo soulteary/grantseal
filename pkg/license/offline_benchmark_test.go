@@ -28,7 +28,7 @@ func BenchmarkOffline(b *testing.B) {
 			}
 			policy := license.SignaturePolicy{Mode: license.LegacyOnly}
 			doc := old.License.Envelope
-			plain := license.NewManager(ring, clock)
+			plain := license.NewManager(ring, clock, license.WithSignaturePolicy(policy))
 			if suite.Algorithm != license.AlgorithmEd25519 {
 				p, err := plain.Inspect(doc)
 				if err != nil {

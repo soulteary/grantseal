@@ -227,7 +227,7 @@ func TestRevocationV2StaticEnforcedEvenWithoutFreshness(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			data := craftRevocation(t, s, tc.mutate)
-			if _, err := license.LoadRevocationListWithPolicy(ring, data, now, pol); license.CodeOf(err) != license.CodeMalformed {
+			if _, err := loadLegacyListWithPolicy(ring, data, now, pol); license.CodeOf(err) != license.CodeMalformed {
 				t.Fatalf("%s under WithoutFreshness: want CodeMalformed, got %s", tc.name, license.CodeOf(err))
 			}
 		})
@@ -245,10 +245,10 @@ func TestRevocationExpiredArchivePassesUnderWithoutFreshness(t *testing.T) {
 	// Expired window relative to now, but structurally valid.
 	expired := revV2(t, s, 1, now.Add(-72*time.Hour), now.Add(-48*time.Hour), "lic_x")
 
-	if _, err := license.LoadRevocationListWithPolicy(ring, expired, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeRevocationExpired {
+	if _, err := loadLegacyListWithPolicy(ring, expired, now, license.RevocationPolicy{}); license.CodeOf(err) != license.CodeRevocationExpired {
 		t.Fatalf("default policy must reject expired archive, got %s", license.CodeOf(err))
 	}
-	rp, err := license.LoadRevocationListWithPolicy(ring, expired, now, license.RevocationPolicy{}.WithoutFreshness())
+	rp, err := loadLegacyListWithPolicy(ring, expired, now, license.RevocationPolicy{}.WithoutFreshness())
 	if err != nil {
 		t.Fatalf("WithoutFreshness should accept structurally valid archive: %v", err)
 	}

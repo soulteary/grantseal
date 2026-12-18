@@ -40,7 +40,7 @@ func newTempRollbackStore(t *testing.T) (*license.RollbackStore, string) {
 func TestProductIDRequiredByManager(t *testing.T) {
 	s, pub := testKeyPair(t, "k1")
 	data := issueBytes(t, s, baseRequest())
-	mgr := license.NewManager(ringWith(t, "k1", pub))
+	mgr := legacyManager(ringWith(t, "k1", pub))
 	_, err := mgr.Validate(data, license.ValidationContext{}) // no ProductID
 	if license.CodeOf(err) != license.CodeProductRequired {
 		t.Fatalf("empty ProductID must be rejected with CodeProductRequired, got %s", license.CodeOf(err))
@@ -52,7 +52,7 @@ func TestProductIDRequiredByManager(t *testing.T) {
 func TestUnscopedProductValidationOptIn(t *testing.T) {
 	s, pub := testKeyPair(t, "k1")
 	data := issueBytes(t, s, baseRequest())
-	mgr := license.NewManager(ringWith(t, "k1", pub), license.WithUnscopedProductValidation())
+	mgr := legacyManager(ringWith(t, "k1", pub), license.WithUnscopedProductValidation())
 	res, err := mgr.Validate(data, license.ValidationContext{})
 	if err != nil || !res.Valid() {
 		t.Fatalf("unscoped validation should pass, got err=%v valid=%v", err, res.Valid())
@@ -73,7 +73,7 @@ func TestInvalidLicenseDoesNotAdvanceRollback(t *testing.T) {
 	data := issueBytes(t, s, req)
 
 	store, path := newTempRollbackStore(t)
-	mgr := license.NewManager(ringWith(t, "k1", pub),
+	mgr := legacyManager(ringWith(t, "k1", pub),
 		fixedClockAt(now),
 		license.WithRollbackStore(store),
 		license.WithUnscopedProductValidation())
@@ -127,7 +127,7 @@ func TestRollbackConcurrentHighWaterMark(t *testing.T) {
 func TestNilOptionsDoNotPanic(t *testing.T) {
 	s, pub := testKeyPair(t, "k1")
 	data := issueBytes(t, s, baseRequest())
-	mgr := license.NewManager(ringWith(t, "k1", pub),
+	mgr := legacyManager(ringWith(t, "k1", pub),
 		license.WithClock(nil),
 		license.WithRollbackStore(nil),
 		license.WithRevocation(nil),
@@ -209,7 +209,7 @@ func TestNonCanonicalPayloadRejected(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	mgr := license.NewManager(ringWith(t, "k1", pub), license.WithUnscopedProductValidation())
+	mgr := legacyManager(ringWith(t, "k1", pub), license.WithUnscopedProductValidation())
 	_, verr := mgr.Validate(data, license.ValidationContext{})
 	code := license.CodeOf(verr)
 	if code != license.CodeNonCanonicalPayload && code != license.CodeMalformed {
@@ -239,7 +239,7 @@ func TestKeyIssuanceWindowVerifiesAfterExpiry(t *testing.T) {
 	if err := ring.Add(license.KeyEntry{KeyID: "k1", PublicKey: pub, Enabled: true, NotAfter: &keyNotAfter}); err != nil {
 		t.Fatalf("add key: %v", err)
 	}
-	mgr := license.NewManager(ring,
+	mgr := legacyManager(ring,
 		license.WithUnscopedProductValidation(),
 		license.WithClock(license.FixedClock{T: now}),
 	)
@@ -253,7 +253,7 @@ func TestKeyIssuanceWindowVerifiesAfterExpiry(t *testing.T) {
 	if err := ringRevoked.Add(license.KeyEntry{KeyID: "k1", PublicKey: pub, Enabled: true, Revoked: true, NotAfter: &keyNotAfter}); err != nil {
 		t.Fatalf("add revoked key: %v", err)
 	}
-	mgrRevoked := license.NewManager(ringRevoked,
+	mgrRevoked := legacyManager(ringRevoked,
 		license.WithUnscopedProductValidation(),
 		license.WithClock(license.FixedClock{T: now}),
 	)
@@ -280,7 +280,7 @@ func TestKeyIssuanceWindowRejectsIssuanceAfterExpiry(t *testing.T) {
 	if err := ring.Add(license.KeyEntry{KeyID: "k1", PublicKey: pub, Enabled: true, NotAfter: &keyNotAfter}); err != nil {
 		t.Fatalf("add key: %v", err)
 	}
-	mgr := license.NewManager(ring,
+	mgr := legacyManager(ring,
 		license.WithUnscopedProductValidation(),
 		license.WithClock(license.FixedClock{T: now}),
 	)

@@ -405,7 +405,7 @@ func TestInspectParseAndVerifyErrors(t *testing.T) {
 	// A valid envelope but signed by an unknown key -> verify error.
 	_ = s
 	env := issueInternal(t, s, "acme")
-	m2 := NewManager(NewKeyRing()) // empty ring: key unknown
+	m2 := NewManager(NewKeyRing(), WithSignaturePolicy(SignaturePolicy{Mode: LegacyOnly})) // empty ring: key unknown
 	if _, err := m2.Inspect(env); CodeOf(err) != CodeKeyUnknown {
 		t.Fatalf("Inspect unknown key: want CodeKeyUnknown, got %s", CodeOf(err))
 	}
