@@ -34,7 +34,7 @@ permissions:
   contents: read
 
 env:
-  CI_RECIPES_VERSION: v0.1.0
+  CI_RECIPES_VERSION: v0.1.1
 
 jobs:
   # Resolve the ONE tag this run releases, regardless of which event triggered
@@ -160,7 +160,7 @@ jobs:
       # pre-release scan
       # is reproducible; CI-only tool, never in the runtime dependency graph.
       - name: install govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
       - name: govulncheck ./...
         run: govulncheck ./...
@@ -257,7 +257,7 @@ jobs:
           # defaults again. The .goreleaser.yaml signs: stanzas use v3 flags
           # (--new-bundle-format=false, --use-signing-config=false) to keep
           # emitting the detached .sig + .pem pair documented in the READMEs.
-          cosign-release: v3.1.5
+          cosign-release: v3.1.7
 
       - name: Install syft (SBOM generator)
         uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
@@ -274,7 +274,7 @@ jobs:
         with:
           # Pin the GoReleaser CLI to an explicit v2 tag instead of the floating
           # "~> v2" constraint so the published release is reproducible.
-          version: "v2.20.3"
+          version: "v2.20.7"
           args: release --clean --skip=publish,sign
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -404,7 +404,7 @@ jobs:
       - name: goreleaser publish (release + signed push)
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: "v2.20.3"
+          version: "v2.20.7"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

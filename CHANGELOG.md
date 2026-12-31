@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.0.1] - 2027-01-01
+
+### Changed
+
+- Refresh CI recipes, test reporting, lint and release tools. The Go module remains dependency-free. License formats and verification policies are unchanged.
+- 更新 CI 配方、测试报告、代码检查及发布工具。Go 模块仍为零依赖，许可证格式和验证策略保持不变。
+
 ## [2.0.0] - 2026-12-18
 
 ### Post-quantum signatures by default
