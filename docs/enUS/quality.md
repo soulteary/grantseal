@@ -24,8 +24,8 @@ go test -race -count=1 -covermode=atomic -coverprofile=coverage.out ./cmd/... ./
 
 ## Environment of record
 
-- Commit: `619db589a348ac03af8f74997e3ab985e323335f`
-- Generated (UTC): `2026-12-18T07:16:02Z`
+- Commit: `a0923b58a0eaec463d66e843ca0361b5db397276`
+- Generated (UTC): `2026-12-31T18:17:38Z`
 - Go version: `go1.27.5`
 - OS / arch: `linux/amd64`
 

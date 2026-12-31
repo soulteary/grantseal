@@ -23,8 +23,8 @@ go test -race -count=1 -covermode=atomic -coverprofile=coverage.out ./cmd/... ./
 
 ## 记录环境
 
-- 提交：`619db589a348ac03af8f74997e3ab985e323335f`
-- 生成时间（UTC）：`2026-12-18T07:16:02Z`
+- 提交：`a0923b58a0eaec463d66e843ca0361b5db397276`
+- 生成时间（UTC）：`2026-12-31T18:17:38Z`
 - Go 版本：`go1.27.5`
 - 操作系统 / 架构：`linux/amd64`
 

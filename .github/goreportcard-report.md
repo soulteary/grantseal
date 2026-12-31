@@ -11,8 +11,8 @@
 
 | Check | Score |
 | ----- | ----- |
-| gofmt | 100% |
 | go_vet | 100% |
+| gofmt | 100% |
 | ineffassign | 100% |
 | gocyclo | 78% |
 | license | 100% |
@@ -22,80 +22,80 @@
 
 ### gocyclo
 
-- `cmd/grantseal-bench/main_test.go`
-  - Line 18: cyclomatic complexity 26 for function TestPublicBench
-- `internal/issuer/pq_bench_test.go`
-  - Line 69: cyclomatic complexity 17 for function benchDocuments
-- `cmd/license-tool/lint_test.go`
-  - Line 68: cyclomatic complexity 16 for function TestLintWithoutKey
-- `cmd/license-tool/verify.go`
-  - Line 13: cyclomatic complexity 25 for function cmdVerify
+- `pkg/license/verification_key.go`
+  - Line 63: cyclomatic complexity 30 for function (*KeyRing).AddVerificationKey
+- `pkg/license/signature_policy.go`
+  - Line 116: cyclomatic complexity 25 for function (SignaturePolicy).check
 - `pkg/license/offline_benchmark_test.go`
   - Line 16: cyclomatic complexity 22 for function BenchmarkOffline
+- `cmd/license-tool/algorithms_test.go`
+  - Line 105: cyclomatic complexity 21 for function TestCLISignatureSuiteLifecycle
+- `cmd/license-tool/main.go`
+  - Line 63: cyclomatic complexity 19 for function run
+- `pkg/license/v2_defaults_test.go`
+  - Line 17: cyclomatic complexity 16 for function TestV2ModuleDefaults
+- `pkg/fingerprint/request_test.go`
+  - Line 10: cyclomatic complexity 16 for function TestNewDeviceRequest
+- `pkg/license/revocation.go`
+  - Line 369: cyclomatic complexity 22 for function LoadRevocationListWithSignaturePolicy
+- `pkg/license/signature_policy_test.go`
+  - Line 32: cyclomatic complexity 21 for function TestSignaturePolicyBoundaries
+- `pkg/license/long_term_drill_test.go`
+  - Line 37: cyclomatic complexity 20 for function TestLongTermOfflineDrill
 - `cmd/license-tool/migrate.go`
   - Line 150: cyclomatic complexity 19 for function (migrationInputs).authorize
   - Line 63: cyclomatic complexity 18 for function (migrationInputs).validate
-- `pkg/license/signature_policy_test.go`
-  - Line 32: cyclomatic complexity 21 for function TestSignaturePolicyBoundaries
-- `pkg/license/migration_check.go`
-  - Line 24: cyclomatic complexity 21 for function (*Manager).CheckMigration
-- `pkg/fingerprint/request_test.go`
-  - Line 10: cyclomatic complexity 16 for function TestNewDeviceRequest
-- `cmd/license-tool/pq_docs_test.go`
-  - Line 15: cyclomatic complexity 41 for function TestPostQuantumDocumentation
-- `pkg/license/signature_policy.go`
-  - Line 116: cyclomatic complexity 25 for function (SignaturePolicy).check
+- `internal/issuer/pq_bench_test.go`
+  - Line 69: cyclomatic complexity 17 for function benchDocuments
+- `examples/client/main.go`
+  - Line 21: cyclomatic complexity 16 for function run
 - `cmd/license-tool/migrate_test.go`
   - Line 77: cyclomatic complexity 24 for function TestMigratePreservesApprovedOrder
-- `pkg/license/long_term_drill_test.go`
-  - Line 37: cyclomatic complexity 20 for function TestLongTermOfflineDrill
-- `cmd/license-tool/docs_smoke_test.go`
-  - Line 12: cyclomatic complexity 20 for function TestDocumentedCommands
 - `cmd/license-tool/batch_test.go`
   - Line 155: cyclomatic complexity 16 for function TestBatchStagingFailure
-- `pkg/license/policy_json.go`
-  - Line 19: cyclomatic complexity 25 for function ParseSignaturePolicyJSON
-- `cmd/license-tool/checkpoint_lock_test.go`
-  - Line 17: cyclomatic complexity 23 for function TestRevocationLockAcrossProcesses
-- `cmd/license-tool/json_test.go`
-  - Line 76: cyclomatic complexity 20 for function TestOfflineDeliveryLifecycle
-  - Line 24: cyclomatic complexity 16 for function TestJSONCLI
-- `pkg/license/migration_check_test.go`
-  - Line 14: cyclomatic complexity 19 for function TestMigrationAcceptance
+- `pkg/license/migration_check.go`
+  - Line 24: cyclomatic complexity 21 for function (*Manager).CheckMigration
 - `cmd/license-tool/revocation_checkpoint_test.go`
   - Line 123: cyclomatic complexity 19 for function TestCLIRevocationCheckpointTrust
   - Line 35: cyclomatic complexity 16 for function TestCLIRevocationCheckpoint
 - `cmd/license-tool/renew.go`
   - Line 14: cyclomatic complexity 19 for function cmdRenew
-- `pkg/license/v2_defaults_test.go`
-  - Line 17: cyclomatic complexity 16 for function TestV2ModuleDefaults
+- `cmd/license-tool/migration_check.go`
+  - Line 13: cyclomatic complexity 18 for function cmdCheckMigration
+- `cmd/license-tool/pq_docs_test.go`
+  - Line 15: cyclomatic complexity 41 for function TestPostQuantumDocumentation
+- `cmd/license-tool/verify.go`
+  - Line 13: cyclomatic complexity 25 for function cmdVerify
+- `pkg/license/revocation_pin_test.go`
+  - Line 13: cyclomatic complexity 23 for function TestRevocationListPinAcrossSuites
+- `cmd/license-tool/json_test.go`
+  - Line 76: cyclomatic complexity 20 for function TestOfflineDeliveryLifecycle
+  - Line 24: cyclomatic complexity 16 for function TestJSONCLI
+- `cmd/license-tool/offline_drill_test.go`
+  - Line 13: cyclomatic complexity 26 for function TestOfflineMigrationDrill
+- `cmd/grantseal-bench/main_test.go`
+  - Line 18: cyclomatic complexity 26 for function TestPublicBench
+- `pkg/license/policy_json.go`
+  - Line 19: cyclomatic complexity 25 for function ParseSignaturePolicyJSON
 - `pkg/license/v3_vectors_test.go`
   - Line 123: cyclomatic complexity 20 for function checkInteropPolicy
   - Line 60: cyclomatic complexity 16 for function (interopDocument).checkInput
-- `cmd/license-tool/main.go`
-  - Line 63: cyclomatic complexity 19 for function run
-- `cmd/license-tool/migration_check.go`
-  - Line 13: cyclomatic complexity 18 for function cmdCheckMigration
-- `examples/client/main.go`
-  - Line 21: cyclomatic complexity 16 for function run
-- `internal/issuer/document_test.go`
-  - Line 39: cyclomatic complexity 32 for function TestDocumentFilesAndSignatures
-  - Line 155: cyclomatic complexity 26 for function TestDocumentKeyRejectsConfusion
-  - Line 231: cyclomatic complexity 21 for function TestDocumentSigningBounds
-- `pkg/license/revocation_pin_test.go`
-  - Line 13: cyclomatic complexity 23 for function TestRevocationListPinAcrossSuites
-- `pkg/license/revocation.go`
-  - Line 369: cyclomatic complexity 22 for function LoadRevocationListWithSignaturePolicy
-- `cmd/license-tool/algorithms_test.go`
-  - Line 105: cyclomatic complexity 21 for function TestCLISignatureSuiteLifecycle
+- `pkg/license/migration_check_test.go`
+  - Line 14: cyclomatic complexity 19 for function TestMigrationAcceptance
 - `pkg/license/v3_fuzz_test.go`
   - Line 19: cyclomatic complexity 39 for function fuzzV3Document
 - `internal/suite/suite_test.go`
   - Line 13: cyclomatic complexity 34 for function TestSuiteRoundTrip
-- `pkg/license/verification_key.go`
-  - Line 63: cyclomatic complexity 30 for function (*KeyRing).AddVerificationKey
-- `cmd/license-tool/offline_drill_test.go`
-  - Line 13: cyclomatic complexity 26 for function TestOfflineMigrationDrill
+- `cmd/license-tool/checkpoint_lock_test.go`
+  - Line 17: cyclomatic complexity 23 for function TestRevocationLockAcrossProcesses
+- `cmd/license-tool/docs_smoke_test.go`
+  - Line 12: cyclomatic complexity 20 for function TestDocumentedCommands
+- `cmd/license-tool/lint_test.go`
+  - Line 68: cyclomatic complexity 16 for function TestLintWithoutKey
+- `internal/issuer/document_test.go`
+  - Line 39: cyclomatic complexity 32 for function TestDocumentFilesAndSignatures
+  - Line 155: cyclomatic complexity 26 for function TestDocumentKeyRejectsConfusion
+  - Line 231: cyclomatic complexity 21 for function TestDocumentSigningBounds
 
 ---
 

@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "environment": {
-    "commit": "619db589a348ac03af8f74997e3ab985e323335f",
-    "generated_at": "2026-12-18T07:16:02Z",
+    "commit": "a0923b58a0eaec463d66e843ca0361b5db397276",
+    "generated_at": "2026-12-31T18:17:38Z",
     "go_version": "go1.27.5",
     "os": "linux",
     "arch": "amd64"
